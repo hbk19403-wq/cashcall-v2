@@ -19,3 +19,4 @@ Individual Stage Gates:
 - `npm run verify:stage-5` — K-Anonymity (`k >= 5`) regional peer benchmarks, Price Guard (`>3%` vs 90d median + bid-sheet), 1-click vendor dispute emails, Twilio WhatsApp signature/replay/timezone/Reply 1 & 2, GPO rebates, Smart Order Guides.
 - `npm run verify:stage-6` — Ring 0→1→2→3 Fleet Migrator w/ canary rollback, Noisy-Neighbor 500-PDF vs 50 tenants SLA, Single-Tenant PITR DR `<3 min`, strict nonce CSP, and repo-wide legacy-leak compliance scan.
 - `npm run verify:stage-7` — 1,000-settlement Embedded AP double-entry ledger (`0`-cent discrepancy), Free ACH, Dual-Control `>$2,500`, Plaid NSF check, W-9 gate, and opt-in Net-30/45 financing.
+# cashcall-v2
