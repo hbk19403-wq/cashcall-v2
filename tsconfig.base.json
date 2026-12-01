@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@cashcall/pricing-config": ["packages/pricing-config/src/index.ts"],
+      "@cashcall/domain-money": ["packages/domain-money/src/index.ts"],
+      "@cashcall/control-db": ["packages/control-db/src/index.ts"],
+      "@cashcall/tenant-db": ["packages/tenant-db/src/index.ts"],
+      "@cashcall/security-vault": ["packages/security-vault/src/index.ts"],
+      "@cashcall/domain-accounting": ["packages/domain-accounting/src/index.ts"],
+      "@cashcall/ocr-pipeline": ["packages/ocr-pipeline/src/index.ts"],
+      "@cashcall/integrations": ["packages/integrations/src/index.ts"]
+    }
+  }
+}

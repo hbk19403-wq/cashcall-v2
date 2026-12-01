@@ -1,0 +1,10 @@
+{
+  "name": "CashCall v2 — Restaurant Financial & AP Command Center",
+  "short_name": "CashCall",
+  "description": "CPA-reconciled daily Prime Cost, deterministic invoice OCR, 15-min Key-Item Inventory, and 7:00 AM WhatsApp credit recovery.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#059669",
+  "orientation": "portrait-primary"
+}

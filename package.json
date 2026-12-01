@@ -1,0 +1,50 @@
+{
+  "name": "cashcall-v2",
+  "version": "2.0.0",
+  "private": true,
+  "description": "CashCall v2 — POS-agnostic Restaurant Financial & AP Command Center with Micro-SaaS Per-Subscriber Isolation",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "build": "npm run typecheck && npm run build:web",
+    "build:web": "npm --workspace=@cashcall/web run build",
+    "start:ops": "node --experimental-strip-types apps/control-plane/src/bin.ts",
+    "migrate:hbk": "node --experimental-strip-types tools/migrate-hbk-xlsx/src/run.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "verify:stage-0": "vitest run packages/domain-money tests/invariants/stage0-money-uom.test.ts --coverage",
+    "verify:stage-1": "vitest run packages/security-vault packages/control-db packages/tenant-db tests/isolation-breach",
+    "verify:stage-2": "vitest run packages/domain-accounting tools/migrate-hbk-xlsx tests/stage-gates/stage2-accounting-hbk.test.ts",
+    "verify:stage-3": "vitest run packages/ocr-pipeline tests/golden-invoices",
+    "verify:stage-4": "vitest run tests/stage-gates/stage4-integrations-qbo.test.ts",
+    "verify:stage-5": "vitest run tests/stage-gates/stage5-price-guard-whatsapp-gpo.test.ts",
+    "verify:stage-6": "vitest run tests/stage-gates/stage6-fleet-dr-security.test.ts",
+    "verify:stage-7": "vitest run tests/stage-gates/stage7-embedded-ap-fintech.test.ts",
+    "verify:all": "npm run typecheck && npm run lint && vitest run && npm run build:web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.20.0",
+    "@typescript-eslint/parser": "^8.20.0",
+    "@vitest/coverage-v8": "^3.0.4",
+    "eslint": "^9.18.0",
+    "fast-check": "^3.23.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.4"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.38.4",
+    "zod": "^3.24.1"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,43 @@
+# CashCall v2 — Local Production-Parity Stack (PostgreSQL 16 Control Plane + Silo HBK + Redis)
+# Automatically applies all 15 Control Plane tables and all 40 Tenant Silo tables + RLS + triggers on boot.
+
+services:
+  control-plane-db:
+    image: postgres:16-alpine
+    container_name: cashcall-control-plane-db
+    environment:
+      POSTGRES_DB: cashcall_control
+      POSTGRES_USER: cashcall_cp
+      POSTGRES_PASSWORD: local_dev_only_cp_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./packages/control-db/sql/0001_control_plane_init.sql:/docker-entrypoint-initdb.d/0001_control_plane_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashcall_cp -d cashcall_control"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  tenant-hbk-silo-db:
+    image: postgres:16-alpine
+    container_name: cashcall-tenant-hbk-db
+    environment:
+      POSTGRES_DB: cashcall_tenant_hbk
+      POSTGRES_USER: cashcall_tnt_hbk
+      POSTGRES_PASSWORD: local_dev_only_hbk_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./packages/tenant-db/sql/0001_tenant_silo_init.sql:/docker-entrypoint-initdb.d/0001_tenant_silo_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashcall_tnt_hbk -d cashcall_tenant_hbk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: cashcall-redis
+    ports:
+      - "6379:6379"

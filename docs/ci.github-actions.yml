@@ -1,0 +1,39 @@
+name: CashCall v2 SDD Stage Gates & Security CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-all-stages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Strict TypeScript Check
+        run: npm run typecheck
+      - name: Architectural ESLint Boundary Check (Zero Browser DB Imports)
+        run: npm run lint
+      - name: Stage 0 — Money & UOM (100% Coverage + 10k fast-check + 200 UOM Corpus)
+        run: npm run verify:stage-0
+      - name: Stage 1 — Cross-Tenant Isolation Breach Suite & Crypto-Shredding
+        run: npm run verify:stage-1
+      - name: Stage 2 — CPA Accounting, HBK Migration & Deterministic Sandbox
+        run: npm run verify:stage-2
+      - name: Stage 3 — 50-Invoice Golden OCR Corpus Gate
+        run: npm run verify:stage-3
+      - name: Stage 4 — QBO Double-Entry Chaos, POS & Payroll Sync
+        run: npm run verify:stage-4
+      - name: Stage 5 — Price Guard, K-Anonymity (k>=5), WhatsApp & GPO
+        run: npm run verify:stage-5
+      - name: Stage 6 — Fleet Rollout, Noisy-Neighbor, PITR DR & Nonce CSP
+        run: npm run verify:stage-6
+      - name: Stage 7 — 1,000-Settlement Embedded AP Double-Entry Ledger
+        run: npm run verify:stage-7
+      - name: Next.js Production Build
+        run: npm run build:web
