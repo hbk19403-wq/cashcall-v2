@@ -10,6 +10,7 @@ export const runtime = "nodejs";
  * GET /api/admin/overview
  * Returns Control Plane metadata ONLY (zero tenant P&L or invoice line items):
  *  - Executive Revenue KPIs (MRR, ARR, active/trial/past_due/churned locations, NRR, FinTech est.)
+ *  - Platform Finance: Subscribed Clients, Stripe Payments Processing, Platform AR & Platform AP
  *  - Platform Usage, OCR & Digest Telemetry
  *  - System Health, HITL Queue Backlog & Immutable Audit Logs
  */
@@ -19,7 +20,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const { session, sql, ip } = guard.admin;
 
   try {
-    const [rawTenants, rawSubs, rawUsage, rawHitl, rawAudit, rawMigrations, rawInviteStats] = await Promise.all([
+    const [
+      rawTenants,
+      rawSubs,
+      rawUsage,
+      rawHitl,
+      rawAudit,
+      rawMigrations,
+      rawInviteStats,
+      rawTrialReqStats
+    ] = await Promise.all([
       sql`
         SELECT id, slug, display_name, status, region_code, isolation_tier, is_cpa_partner_firm, created_at
         FROM tenants
@@ -28,8 +38,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       `,
       sql`
         SELECT s.tenant_id, t.display_name, t.slug, t.status AS tenant_status,
-               s.plan_code, s.billing_interval, s.licensed_locations,
-               s.stripe_customer_id, s.stripe_subscription_id,
+               s.plan_code, s.pending_plan_code, s.billing_interval, s.licensed_locations,
+               s.stripe_customer_id, s.stripe_subscription_id, s.stripe_status,
+               s.card_brand, s.card_last4,
                s.trial_ends_at, s.current_period_end, s.cancel_at_period_end, s.ocr_monthly_cap_per_loc
         FROM subscriptions s
         JOIN tenants t ON t.id = s.tenant_id
@@ -72,6 +83,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           count(*) FILTER (WHERE consumed_at IS NOT NULL)::int AS consumed_invites,
           count(*) FILTER (WHERE consumed_at IS NULL AND expires_at > NOW())::int AS open_invites
         FROM invite_tokens
+      `,
+      sql`
+        SELECT
+          count(*)::int AS total_requests,
+          count(*) FILTER (WHERE status = 'PENDING')::int AS pending_requests,
+          count(*) FILTER (WHERE status = 'APPROVED')::int AS approved_requests,
+          count(*) FILTER (WHERE status = 'REDEEMED')::int AS redeemed_requests
+        FROM trial_access_requests
       `
     ]);
 
@@ -91,10 +110,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       slug: string;
       tenant_status: string;
       plan_code: PlanCode;
+      pending_plan_code: PlanCode | null;
       billing_interval: string;
       licensed_locations: number;
       stripe_customer_id: string | null;
       stripe_subscription_id: string | null;
+      stripe_status: string | null;
+      card_brand: string | null;
+      card_last4: string | null;
       trial_ends_at: string | null;
       current_period_end: string | null;
       cancel_at_period_end: boolean;
@@ -137,6 +160,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       consumed_invites: number;
       open_invites: number;
     }>;
+    const trialReqStats = rawTrialReqStats as Array<{
+      total_requests: number;
+      pending_requests: number;
+      approved_requests: number;
+      redeemed_requests: number;
+    }>;
 
     let saasMrrUsd = 0;
     let payingLocations = 0;
@@ -144,27 +173,90 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     let pastDueLocations = 0;
     let churnedLocations = 0;
 
+    let payingClients = 0;
+    let trialClients = 0;
+    let cardsOnFileCount = 0;
+    let cancelingClients = 0;
+    let pastDueClients = 0;
+    let trialConversionPipelineArUsd = 0;
+    let pastDueArUsd = 0;
+    let totalLocations = 0;
+
     for (const s of subs) {
       const plan = PLANS[s.plan_code];
       const unitUsd = plan ? plan.monthlyPriceUsd : 0;
+      const locs = Math.max(1, s.licensed_locations || 1);
+      totalLocations += locs;
+      if (s.stripe_subscription_id || s.card_last4) cardsOnFileCount++;
+      if (s.cancel_at_period_end) cancelingClients++;
+
       if (s.tenant_status === "ACTIVE" && unitUsd > 0) {
-        saasMrrUsd += unitUsd * s.licensed_locations;
-        payingLocations += s.licensed_locations;
+        saasMrrUsd += unitUsd * locs;
+        payingLocations += locs;
+        payingClients++;
       } else if (s.tenant_status === "TRIAL" || s.plan_code === "TRIAL_30D") {
-        trialLocations += s.licensed_locations;
+        trialLocations += locs;
+        trialClients++;
+        if (!s.cancel_at_period_end) {
+          const postTrialPlan =
+            s.pending_plan_code && s.pending_plan_code in PLANS
+              ? PLANS[s.pending_plan_code]
+              : PLANS.PRO_219_ANNUAL;
+          trialConversionPipelineArUsd += postTrialPlan.monthlyPriceUsd * locs;
+        }
       } else if (s.tenant_status === "PAST_DUE") {
-        pastDueLocations += s.licensed_locations;
-      } else if (s.tenant_status === "SUSPENDED" || s.tenant_status === "OFFBOARDING" || s.tenant_status === "SHREDDED") {
-        churnedLocations += s.licensed_locations;
+        pastDueLocations += locs;
+        pastDueClients++;
+        pastDueArUsd += (unitUsd > 0 ? unitUsd : 219) * locs;
+      } else if (
+        s.tenant_status === "SUSPENDED" ||
+        s.tenant_status === "OFFBOARDING" ||
+        s.tenant_status === "SHREDDED"
+      ) {
+        churnedLocations += locs;
       }
     }
 
     const totalOcrProcessed = usageRows.reduce((acc, r) => acc + Number(r.ocr_invoices_processed || 0), 0);
     const totalEdiProcessed = usageRows.reduce((acc, r) => acc + Number(r.edi_invoices_processed || 0), 0);
     const totalWhatsappSent = usageRows.reduce((acc, r) => acc + Number(r.whatsapp_messages_sent || 0), 0);
+    const totalLlmMillicents = usageRows.reduce(
+      (acc, r) => acc + BigInt(r.llm_tokens_cost_millicents || "0"),
+      0n
+    );
+    const llmOcrCostPayableUsd = Number(totalLlmMillicents) / 100_000;
+
     const estGpoMonthlyUsd = payingLocations * 32;
     const estEmbeddedApMonthlyUsd = payingLocations * 58;
     const blendedMrrUsd = saasMrrUsd + estGpoMonthlyUsd + estEmbeddedApMonthlyUsd;
+
+    // Platform AR & AP Rollups
+    const activeSubscriptionArMonthlyUsd = saasMrrUsd;
+    const gpoPartnerRebateArUsd = estGpoMonthlyUsd;
+    const totalMonthlyArUsd =
+      activeSubscriptionArMonthlyUsd +
+      trialConversionPipelineArUsd +
+      pastDueArUsd +
+      gpoPartnerRebateArUsd;
+
+    const cloudInfraPayableMonthlyUsd = Number(
+      (totalLocations * SINGLE_TRUTH_METRICS.infraCostPerStoreMonthlyUsd).toFixed(2)
+    );
+    const operatorGpoRebatesPayableUsd = payingLocations * 128; // 2.0% operator pass-through vs 0.5% platform share
+    const embeddedApBillPayVolumeUsd = payingLocations * 14_500; // Est. monthly vendor ACH volume processed
+    const totalMonthlyApUsd = Number(
+      (cloudInfraPayableMonthlyUsd + llmOcrCostPayableUsd + operatorGpoRebatesPayableUsd).toFixed(2)
+    );
+    const netPlatformContributionUsd = Number(
+      (blendedMrrUsd - cloudInfraPayableMonthlyUsd - llmOcrCostPayableUsd).toFixed(2)
+    );
+
+    const recentPaymentEvents = auditRows.filter(
+      (e) =>
+        e.event_type.startsWith("STRIPE_") ||
+        e.event_type.startsWith("SUBSCRIPTION_") ||
+        e.event_type.startsWith("ADMIN_SUBSCRIPTION_")
+    );
 
     const hitlSummary: Record<string, number> = {};
     for (const h of hitlRows) hitlSummary[h.status] = h.cnt;
@@ -172,7 +264,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const systemHealth = {
       controlPlaneDb: "CONNECTED",
       upstashRedis: Boolean(process.env["UPSTASH_REDIS_REST_URL"] || process.env["KV_REST_API_URL"]),
-      awsKmsVault: Boolean(process.env["AWS_KMS_KEY_ARN"] && process.env["AWS_S3_VAULT_BUCKET"]),
+      awsKmsVault: Boolean(
+        (process.env["AWS_KMS_KEY_ARN"] || process.env["AWS_KMS_MASTER_KEY_ARN"]) &&
+          process.env["AWS_S3_VAULT_BUCKET"]
+      ),
       stripeApi: Boolean(process.env["STRIPE_SECRET_KEY"]),
       stripeWebhook: Boolean(process.env["STRIPE_WEBHOOK_SECRET"]),
       anthropicOcr: Boolean(process.env["ANTHROPIC_API_KEY"]),
@@ -213,7 +308,40 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         totalOcrProcessed,
         totalEdiProcessed,
         totalWhatsappSent,
-        inviteFunnel: inviteStats[0] ?? { total_invites: 0, consumed_invites: 0, open_invites: 0 }
+        inviteFunnel: inviteStats[0] ?? { total_invites: 0, consumed_invites: 0, open_invites: 0 },
+        trialRequestFunnel: trialReqStats[0] ?? {
+          total_requests: 0,
+          pending_requests: 0,
+          approved_requests: 0,
+          redeemed_requests: 0
+        }
+      },
+      finance: {
+        subscribedClients: {
+          totalClients: subs.length,
+          payingClients,
+          trialClients,
+          cardsOnFileCount,
+          cancelingClients,
+          pastDueClients,
+          pendingTrialRequests: trialReqStats[0]?.pending_requests ?? 0
+        },
+        ar: {
+          activeSubscriptionArMonthlyUsd,
+          trialConversionPipelineArUsd,
+          pastDueArUsd,
+          gpoPartnerRebateArUsd,
+          totalMonthlyArUsd
+        },
+        ap: {
+          embeddedApBillPayVolumeUsd,
+          operatorGpoRebatesPayableUsd,
+          cloudInfraPayableMonthlyUsd,
+          llmOcrCostPayableUsd: Number(llmOcrCostPayableUsd.toFixed(2)),
+          totalMonthlyApUsd,
+          netPlatformContributionUsd
+        },
+        recentPaymentEvents
       },
       tenants,
       usage: usageRows,

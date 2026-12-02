@@ -71,7 +71,8 @@ export default function RequestTrialPage() {
         Every CashCall subscriber runs inside a dedicated isolated database silo with a per-tenant
         AWS KMS encryption key. Submit your restaurant details below—once approved, we&apos;ll email
         your private 72-hour invite link unlocking <strong>100% of Pro features for 30 days</strong>{" "}
-        with no credit card required upfront.
+        via Stripe (<strong>$0.00 due today</strong> · card collected at activation ·{" "}
+        <strong>cancel anytime in 1 click</strong>).
       </p>
 
       {confirmed ? (

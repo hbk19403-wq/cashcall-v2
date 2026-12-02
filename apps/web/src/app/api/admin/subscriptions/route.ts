@@ -3,6 +3,11 @@ import { z } from "zod";
 import { PLANS, type PlanCode } from "@cashcall/pricing-config";
 import { requireSuperAdminApi } from "../../../../lib/admin-guard";
 import { writeAuditEvent } from "../../../../lib/server-auth";
+import {
+  extendStripeSubscriptionTrial,
+  isStripeConfigured,
+  updateStripeSubscriptionCancelAtPeriodEnd
+} from "../../../../lib/stripe";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -65,6 +70,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         s.licensed_locations,
         s.stripe_customer_id,
         s.stripe_subscription_id,
+        s.stripe_status,
+        s.card_brand,
+        s.card_last4,
+        s.pending_plan_code,
         s.trial_ends_at,
         s.current_period_end,
         s.cancel_at_period_end,
@@ -93,6 +102,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       licensed_locations: number | null;
       stripe_customer_id: string | null;
       stripe_subscription_id: string | null;
+      stripe_status: string | null;
+      card_brand: string | null;
+      card_last4: string | null;
+      pending_plan_code: PlanCode | null;
       trial_ends_at: string | null;
       current_period_end: string | null;
       cancel_at_period_end: boolean | null;
@@ -136,21 +149,28 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
   const body = parsed.data;
   try {
     const beforeRows = (await sql`
-      SELECT tenant_id, plan_code, billing_interval, licensed_locations, trial_ends_at, current_period_end, cancel_at_period_end
+      SELECT tenant_id, plan_code, billing_interval, licensed_locations, stripe_subscription_id, stripe_status, trial_ends_at, current_period_end, cancel_at_period_end
       FROM subscriptions WHERE tenant_id = ${body.tenantId} LIMIT 1
     `) as Array<Record<string, unknown>>;
     const before = beforeRows[0] ?? null;
     if (!before) {
       return NextResponse.json({ error: "SUBSCRIPTION_NOT_FOUND" }, { status: 404 });
     }
+    const stripeSubId =
+      typeof before["stripe_subscription_id"] === "string" ? before["stripe_subscription_id"] : null;
 
     if (body.action === "EXTEND_TRIAL") {
-      await sql`
+      const updatedTrial = (await sql`
         UPDATE subscriptions
         SET trial_ends_at = COALESCE(GREATEST(trial_ends_at, NOW()), NOW()) + (${body.addDays} * INTERVAL '1 day'),
             updated_at = NOW()
         WHERE tenant_id = ${body.tenantId}
-      `;
+        RETURNING trial_ends_at
+      `) as Array<{ trial_ends_at: string | null }>;
+      if (stripeSubId && isStripeConfigured() && updatedTrial[0]?.trial_ends_at) {
+        const epochSec = Math.floor(new Date(updatedTrial[0].trial_ends_at).getTime() / 1000);
+        await extendStripeSubscriptionTrial(stripeSubId, epochSec).catch(() => null);
+      }
     } else if (body.action === "SWITCH_PLAN") {
       const plan = PLANS[body.planCode];
       await sql`
@@ -169,6 +189,9 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
         WHERE tenant_id = ${body.tenantId}
       `;
     } else if (body.action === "TOGGLE_CANCEL") {
+      if (stripeSubId && isStripeConfigured()) {
+        await updateStripeSubscriptionCancelAtPeriodEnd(stripeSubId, body.cancelAtPeriodEnd).catch(() => null);
+      }
       await sql`
         UPDATE subscriptions
         SET cancel_at_period_end = ${body.cancelAtPeriodEnd}, updated_at = NOW()

@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 
 /** Only same-site relative paths are followed after sign-in. The server re-checks access anyway. */
-function nextDestination(): string {
+function nextDestination(isSuperAdmin: boolean): string {
   const next = new URL(window.location.href).searchParams.get("next");
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.includes("://")) return "/dashboard";
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.includes("://")) {
+    return isSuperAdmin ? "/admin" : "/dashboard";
+  }
   return next;
 }
 
@@ -38,9 +40,13 @@ export function LoginForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, ...(totpCode ? { totpCode } : {}) })
       });
-      const data = (await res.json().catch(() => ({}))) as { authenticated?: boolean; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        authenticated?: boolean;
+        isSuperAdmin?: boolean;
+        error?: string;
+      };
       if (res.ok && data.authenticated) {
-        window.location.assign(nextDestination());
+        window.location.assign(nextDestination(Boolean(data.isSuperAdmin)));
         return;
       }
       setStatus({ text: MESSAGES[data.error ?? ""] ?? "Sign-in failed. Try again.", ok: false });

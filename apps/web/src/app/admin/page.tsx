@@ -4,7 +4,12 @@ import { SuperAdminConsole } from "../../components/SuperAdminConsole";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const admin = await requireSuperAdminPage();
-  return <SuperAdminConsole adminEmail={admin.session.email} />;
+  const params = await searchParams;
+  return <SuperAdminConsole adminEmail={admin.session.email} initialTab={params.tab} />;
 }

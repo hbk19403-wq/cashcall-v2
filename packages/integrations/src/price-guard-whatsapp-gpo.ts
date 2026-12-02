@@ -251,8 +251,104 @@ export function verifyTwilioSignature(
   return crypto.timingSafeEqual(a, b);
 }
 
+export interface DailyDigestFinancials {
+  readonly restaurantName: string;
+  readonly businessDate: string;
+  readonly netSalesMillicents: bigint;
+  readonly cogsMillicents: bigint;
+  readonly burdenedLaborMillicents: bigint;
+  /** Optional prorated daily fixed/operating overhead (rent, utilities, card fees). Defaults to 0n. */
+  readonly dailyOperatingOverheadMillicents?: bigint;
+}
+
+export interface DailyProfitDigestSummary {
+  readonly restaurantName: string;
+  readonly businessDate: string;
+  readonly netSalesMillicents: bigint;
+  readonly cogsMillicents: bigint;
+  readonly grossProfitMillicents: bigint;
+  readonly grossMarginBps: number;
+  readonly cogsPctBps: number;
+  readonly burdenedLaborMillicents: bigint;
+  readonly laborPctBps: number;
+  readonly primeCostMillicents: bigint;
+  readonly primeCostBps: number;
+  readonly dailyOperatingOverheadMillicents: bigint;
+  /** Exact daily owner take-home / net profit (Net Sales - CoGS - Burdened Labor - Daily Overhead). */
+  readonly ownerDailyProfitMillicents: bigint;
+  readonly ownerDailyProfitMarginBps: number;
+  readonly formatted: {
+    readonly netSales: string;
+    readonly grossProfit: string;
+    readonly grossMarginPct: string;
+    readonly foodCostPct: string;
+    readonly laborCostPct: string;
+    readonly primeCostPct: string;
+    readonly ownerMadePerDay: string;
+    readonly ownerDailyProfitMarginPct: string;
+  };
+}
+
+/**
+ * Computes CPA-exact Daily Owner Profit ($/day) and Gross Margin % in BigInt millicents.
+ *  - Gross Profit = True Net Sales - Food & Bev CoGS
+ *  - Gross Margin % = Gross Profit / True Net Sales
+ *  - Owner Daily Profit = True Net Sales - CoGS - Burdened Labor - Prorated Daily Overhead
+ */
+export function computeDailyProfitDigestSummary(
+  input: DailyDigestFinancials
+): DailyProfitDigestSummary {
+  const overhead = input.dailyOperatingOverheadMillicents ?? 0n;
+  const grossProfit = input.netSalesMillicents - input.cogsMillicents;
+  const primeCost = input.cogsMillicents + input.burdenedLaborMillicents;
+  const ownerDailyProfit = input.netSalesMillicents - primeCost - overhead;
+
+  const grossMarginBps =
+    input.netSalesMillicents > 0n ? computeRatioBps(grossProfit, input.netSalesMillicents) : 0;
+  const cogsPctBps =
+    input.netSalesMillicents > 0n ? computeRatioBps(input.cogsMillicents, input.netSalesMillicents) : 0;
+  const laborPctBps =
+    input.netSalesMillicents > 0n
+      ? computeRatioBps(input.burdenedLaborMillicents, input.netSalesMillicents)
+      : 0;
+  const primeCostBps =
+    input.netSalesMillicents > 0n ? computeRatioBps(primeCost, input.netSalesMillicents) : 0;
+  const ownerDailyProfitMarginBps =
+    input.netSalesMillicents > 0n
+      ? computeRatioBps(ownerDailyProfit, input.netSalesMillicents)
+      : 0;
+
+  return {
+    restaurantName: input.restaurantName,
+    businessDate: input.businessDate,
+    netSalesMillicents: input.netSalesMillicents,
+    cogsMillicents: input.cogsMillicents,
+    grossProfitMillicents: grossProfit,
+    grossMarginBps,
+    cogsPctBps,
+    burdenedLaborMillicents: input.burdenedLaborMillicents,
+    laborPctBps,
+    primeCostMillicents: primeCost,
+    primeCostBps,
+    dailyOperatingOverheadMillicents: overhead,
+    ownerDailyProfitMillicents: ownerDailyProfit,
+    ownerDailyProfitMarginBps,
+    formatted: {
+      netSales: formatMillicentsToUsd(input.netSalesMillicents),
+      grossProfit: formatMillicentsToUsd(grossProfit),
+      grossMarginPct: formatBpsPercent(grossMarginBps),
+      foodCostPct: formatBpsPercent(cogsPctBps),
+      laborCostPct: formatBpsPercent(laborPctBps),
+      primeCostPct: formatBpsPercent(primeCostBps),
+      ownerMadePerDay: formatMillicentsToUsd(ownerDailyProfit),
+      ownerDailyProfitMarginPct: formatBpsPercent(ownerDailyProfitMarginBps)
+    }
+  };
+}
+
 export interface WhatsAppSessionBinding {
   readonly phoneE164: string;
+  readonly dailyFinancials?: DailyDigestFinancials;
   readonly disputeActionPayload?: Parameters<typeof buildVendorDisputeEmail>[0];
   readonly overtimeBreakdownLines: readonly string[];
 }
@@ -263,8 +359,23 @@ export class InteractiveWhatsAppEngine {
 
   registerMorningBriefSession(binding: WhatsAppSessionBinding): string {
     this.sessions.set(binding.phoneE164, binding);
+    const summary = binding.dailyFinancials
+      ? computeDailyProfitDigestSummary(binding.dailyFinancials)
+      : null;
+
     return [
-      `CashCall 7:00 AM Brief:`,
+      summary
+        ? `CashCall 6:00 AM Daily Digest — ${summary.restaurantName} (${summary.businessDate}):`
+        : `CashCall 6:00 AM Daily Digest:`,
+      summary
+        ? `You Made Yesterday: ${summary.formatted.ownerMadePerDay}/day (${summary.formatted.ownerDailyProfitMarginPct} Daily Net Profit)`
+        : "",
+      summary
+        ? `Gross Margin: ${summary.formatted.grossMarginPct} (${summary.formatted.grossProfit} Gross Profit)`
+        : "",
+      summary
+        ? `True Net Sales: ${summary.formatted.netSales} | Food: ${summary.formatted.foodCostPct} | Labor: ${summary.formatted.laborCostPct} | Prime Cost: ${summary.formatted.primeCostPct}`
+        : "",
       binding.disputeActionPayload
         ? `Reply 1 to send Credit Request to ${binding.disputeActionPayload.vendorName} (${binding.disputeActionPayload.itemDescription})`
         : "",

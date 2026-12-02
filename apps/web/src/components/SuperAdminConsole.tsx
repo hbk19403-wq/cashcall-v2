@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-type AdminTab = "overview" | "subscriptions" | "telemetry" | "invites" | "users" | "health";
+type AdminTab = "overview" | "subscriptions" | "finance" | "telemetry" | "invites" | "users" | "health";
 
 interface OverviewData {
   readonly admin: { email: string; uid: string };
@@ -25,6 +25,47 @@ interface OverviewData {
     totalEdiProcessed: number;
     totalWhatsappSent: number;
     inviteFunnel: { total_invites: number; consumed_invites: number; open_invites: number };
+    trialRequestFunnel?: {
+      total_requests: number;
+      pending_requests: number;
+      approved_requests: number;
+      redeemed_requests: number;
+    };
+  };
+  readonly finance?: {
+    subscribedClients: {
+      totalClients: number;
+      payingClients: number;
+      trialClients: number;
+      cardsOnFileCount: number;
+      cancelingClients: number;
+      pastDueClients: number;
+      pendingTrialRequests: number;
+    };
+    ar: {
+      activeSubscriptionArMonthlyUsd: number;
+      trialConversionPipelineArUsd: number;
+      pastDueArUsd: number;
+      gpoPartnerRebateArUsd: number;
+      totalMonthlyArUsd: number;
+    };
+    ap: {
+      embeddedApBillPayVolumeUsd: number;
+      operatorGpoRebatesPayableUsd: number;
+      cloudInfraPayableMonthlyUsd: number;
+      llmOcrCostPayableUsd: number;
+      totalMonthlyApUsd: number;
+      netPlatformContributionUsd: number;
+    };
+    recentPaymentEvents: Array<{
+      id: string;
+      event_type: string;
+      severity: string;
+      tenant_id: string | null;
+      actor_email: string | null;
+      created_at: string;
+      metadata_json: Record<string, unknown>;
+    }>;
   };
   readonly usage: Array<{
     tenant_id: string;
@@ -68,6 +109,9 @@ interface SubscriptionRow {
   readonly licensed_locations: number | null;
   readonly stripe_customer_id: string | null;
   readonly stripe_subscription_id: string | null;
+  readonly stripe_status?: string | null;
+  readonly card_brand?: string | null;
+  readonly card_last4?: string | null;
   readonly trial_ends_at: string | null;
   readonly current_period_end: string | null;
   readonly cancel_at_period_end: boolean | null;
@@ -127,8 +171,24 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 
 const PAGE_SIZE = 10;
 
-export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
-  const [tab, setTab] = useState<AdminTab>("overview");
+export function SuperAdminConsole({
+  adminEmail,
+  initialTab
+}: {
+  adminEmail: string;
+  initialTab?: string | undefined;
+}) {
+  const validInitialTab = (t?: string): AdminTab =>
+    t === "subscriptions" ||
+    t === "finance" ||
+    t === "telemetry" ||
+    t === "invites" ||
+    t === "users" ||
+    t === "health"
+      ? t
+      : "overview";
+
+  const [tab, setTab] = useState<AdminTab>(() => validInitialTab(initialTab));
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [subs, setSubs] = useState<SubscriptionRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
@@ -172,6 +232,10 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setTab(validInitialTab(initialTab));
+  }, [initialTab]);
 
   useEffect(() => {
     setPage(1);
@@ -335,16 +399,17 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* 6 Module Tabs */}
+      {/* 7 Super-Admin Operational Modules */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
         {(
           [
-            ["overview", "1. Executive Revenue"],
-            ["subscriptions", "2. Subscriptions & Billing"],
-            ["telemetry", "3. Usage & FinTech Telemetry"],
-            ["invites", "4. Invites & Beta Funnel"],
-            ["users", "5. Users & Orgs"],
-            ["health", "6. System Health & Audit Logs"]
+            ["overview", "1. Executive Overview"],
+            ["subscriptions", "2. Subscribed Clients"],
+            ["finance", "3. Payments, AR & AP"],
+            ["invites", "4. Trial Approvals & Invites"],
+            ["telemetry", "5. Usage & OCR Telemetry"],
+            ["users", "6. Users & Orgs"],
+            ["health", "7. System Health & Audits"]
           ] as const
         ).map(([id, label]) => (
           <button
@@ -354,6 +419,7 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
               setTab(id);
               setStatusFilter("ALL");
               setSearch("");
+              window.history.replaceState({}, "", id === "overview" ? "/admin" : `/admin?tab=${id}`);
             }}
             className={tab === id ? "cc-btn-primary" : "cc-btn-print"}
             style={{ fontSize: 13 }}
@@ -406,27 +472,207 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
           </div>
 
           <div className="cc-card">
-            <h3 style={{ marginTop: 0 }}>Platform Funnel &amp; Monthly Processing Volume</h3>
-            <div className="cc-grid" style={{ marginBottom: 0 }}>
-              <div>
-                <strong>{overview.kpis.totalTenants}</strong>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>Provisioned Tenant Silos</div>
-              </div>
-              <div>
-                <strong>{overview.kpis.inviteFunnel.consumed_invites} / {overview.kpis.inviteFunnel.total_invites}</strong>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>Invites Converted ({overview.kpis.inviteFunnel.open_invites} open)</div>
-              </div>
-              <div>
-                <strong>{overview.kpis.totalOcrProcessed + overview.kpis.totalEdiProcessed}</strong>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>
-                  Invoices Metered ({overview.kpis.totalOcrProcessed} OCR · {overview.kpis.totalEdiProcessed} $0 EDI)
+            <h3 style={{ marginTop: 0 }}>Platform AR, AP, Stripe Payments &amp; Subscribed Clients Snapshot</h3>
+            <div className="cc-grid" style={{ marginBottom: 12 }}>
+              <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Subscribed Clients</div>
+                <strong style={{ fontSize: 20, color: "#f8fafc" }}>
+                  {overview.finance?.subscribedClients.totalClients ?? overview.kpis.totalTenants} Orgs
+                </strong>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                  {overview.finance?.subscribedClients.payingClients ?? 0} paying ·{" "}
+                  {overview.finance?.subscribedClients.trialClients ?? 0} trial ·{" "}
+                  {overview.finance?.subscribedClients.cardsOnFileCount ?? 0} cards on Stripe
                 </div>
               </div>
-              <div>
-                <strong>{overview.kpis.totalWhatsappSent}</strong>
-                <div style={{ fontSize: 12, color: "#94a3b8" }}>6:00 AM Briefs Delivered</div>
+              <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Platform AR (Monthly Receivables)</div>
+                <strong style={{ fontSize: 20, color: "#34d399" }}>
+                  ${(overview.finance?.ar.totalMonthlyArUsd ?? overview.kpis.saasMrrUsd).toLocaleString()}
+                </strong>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                  Trial pipeline ${(overview.finance?.ar.trialConversionPipelineArUsd ?? 0).toLocaleString()} · Past-due ${(overview.finance?.ar.pastDueArUsd ?? 0).toLocaleString()}
+                </div>
+              </div>
+              <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Platform AP (Payables &amp; Infra)</div>
+                <strong style={{ fontSize: 20, color: "#fbbf24" }}>
+                  ${(overview.finance?.ap.totalMonthlyApUsd ?? 0).toLocaleString()}
+                </strong>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                  Infra ${(overview.finance?.ap.cloudInfraPayableMonthlyUsd ?? 0).toFixed(2)} · OCR AI ${(overview.finance?.ap.llmOcrCostPayableUsd ?? 0).toFixed(2)}
+                </div>
+              </div>
+              <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 8, padding: 12 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Pending Trial Approvals</div>
+                <strong style={{ fontSize: 20, color: "#6ee7b7" }}>
+                  {overview.finance?.subscribedClients.pendingTrialRequests ?? 0} Waiting
+                </strong>
+                <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                  {overview.kpis.inviteFunnel.consumed_invites} / {overview.kpis.inviteFunnel.total_invites} invites redeemed
+                </div>
               </div>
             </div>
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="cc-btn-primary" style={{ fontSize: 12 }} onClick={() => setTab("subscriptions")}>
+                View All Subscribed Clients →
+              </button>
+              <button type="button" className="cc-btn-print" style={{ fontSize: 12 }} onClick={() => setTab("finance")}>
+                Open Payments, AR &amp; AP Ledger →
+              </button>
+              <button type="button" className="cc-btn-print" style={{ fontSize: 12 }} onClick={() => setTab("invites")}>
+                Review Pending Trial Requests →
+              </button>
+            </div>
+          </div>
+
+          <div className="cc-card">
+            <h3 style={{ marginTop: 0 }}>Subscribed Clients Roster (Live Control Plane)</h3>
+            <div style={{ overflowX: "auto" }}>
+              <table className="cc-table">
+                <thead>
+                  <tr>
+                    <th>Client Organization</th>
+                    <th>Owner</th>
+                    <th>Plan &amp; Locations</th>
+                    <th>Stripe Card</th>
+                    <th>Status</th>
+                    <th>MRR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {subs.slice(0, 10).map((s) => (
+                    <tr key={s.tenant_id}>
+                      <td>
+                        <strong>{s.display_name}</strong>
+                        <div style={{ fontSize: 11, color: "#94a3b8" }}>{s.slug}</div>
+                      </td>
+                      <td>{s.owner_email ?? "—"}</td>
+                      <td>
+                        <code>{s.plan_code ?? "TRIAL_30D"}</code> ({s.licensed_locations ?? 1} loc)
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        {s.card_last4
+                          ? `${(s.card_brand ?? "CARD").toUpperCase()} •••• ${s.card_last4}`
+                          : s.stripe_subscription_id
+                            ? "Card on Stripe"
+                            : "Not attached"}
+                      </td>
+                      <td>
+                        <span className={s.tenant_status === "ACTIVE" ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
+                          {s.cancel_at_period_end ? "CANCELING" : s.tenant_status}
+                        </span>
+                      </td>
+                      <td>${s.monthlyRevenueUsd}/mo</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* MODULE 3: PAYMENTS PROCESSING, PLATFORM AR & PLATFORM AP LEDGER */}
+      {tab === "finance" && overview?.finance && (
+        <>
+          <div className="cc-grid">
+            <div className="cc-card" style={{ borderColor: "#10b981" }}>
+              <div style={{ fontSize: 12, color: "#6ee7b7", fontWeight: 700 }}>PLATFORM ACCOUNTS RECEIVABLE (AR)</div>
+              <div style={{ fontSize: 28, fontWeight: 800, margin: "6px 0" }}>
+                ${overview.finance.ar.totalMonthlyArUsd.toLocaleString()}/mo
+              </div>
+              <div style={{ fontSize: 12.5, color: "#cbd5e1", lineHeight: 1.7 }}>
+                <div>Active SaaS Subscriptions AR: <strong>${overview.finance.ar.activeSubscriptionArMonthlyUsd.toLocaleString()}</strong></div>
+                <div>Day-30 Trial Conversion Pipeline AR: <strong>${overview.finance.ar.trialConversionPipelineArUsd.toLocaleString()}</strong></div>
+                <div>Past-Due / Dunning AR: <strong style={{ color: overview.finance.ar.pastDueArUsd > 0 ? "#fca5a5" : "#34d399" }}>${overview.finance.ar.pastDueArUsd.toLocaleString()}</strong></div>
+                <div>GPO Partner Rev-Share AR (0.5%): <strong>${overview.finance.ar.gpoPartnerRebateArUsd.toLocaleString()}</strong></div>
+              </div>
+            </div>
+
+            <div className="cc-card" style={{ borderColor: "#f59e0b" }}>
+              <div style={{ fontSize: 12, color: "#fcd34d", fontWeight: 700 }}>PLATFORM ACCOUNTS PAYABLE (AP) &amp; BILL-PAY</div>
+              <div style={{ fontSize: 28, fontWeight: 800, margin: "6px 0" }}>
+                ${overview.finance.ap.totalMonthlyApUsd.toLocaleString()}/mo
+              </div>
+              <div style={{ fontSize: 12.5, color: "#cbd5e1", lineHeight: 1.7 }}>
+                <div>Client Embedded ACH Bill-Pay Volume: <strong>${overview.finance.ap.embeddedApBillPayVolumeUsd.toLocaleString()}/mo</strong></div>
+                <div>Operator GPO CashBack Payable (2.0%): <strong>${overview.finance.ap.operatorGpoRebatesPayableUsd.toLocaleString()}</strong></div>
+                <div>Isolated Neon Silo Infra Payable: <strong>${overview.finance.ap.cloudInfraPayableMonthlyUsd.toFixed(2)}</strong></div>
+                <div>Anthropic Vision OCR AI Payable: <strong>${overview.finance.ap.llmOcrCostPayableUsd.toFixed(2)}</strong></div>
+              </div>
+            </div>
+
+            <div className="cc-card" style={{ borderColor: "#38bdf8" }}>
+              <div style={{ fontSize: 12, color: "#7dd3fc", fontWeight: 700 }}>STRIPE PAYMENT GATEWAY STATUS</div>
+              <div style={{ fontSize: 28, fontWeight: 800, margin: "6px 0", color: "#34d399" }}>
+                {overview.finance.subscribedClients.cardsOnFileCount} Cards Active
+              </div>
+              <div style={{ fontSize: 12.5, color: "#cbd5e1", lineHeight: 1.7 }}>
+                <div>Stripe API: <strong>{overview.systemHealth["stripeApi"] ? "Connected" : "Missing"}</strong></div>
+                <div>Webhook Signing: <strong>{overview.systemHealth["stripeWebhook"] ? "Verified" : "Missing"}</strong></div>
+                <div>Canceling at Period End: <strong>{overview.finance.subscribedClients.cancelingClients}</strong></div>
+                <div>Net Platform Contribution: <strong style={{ color: "#34d399" }}>${overview.finance.ap.netPlatformContributionUsd.toLocaleString()}/mo</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div className="cc-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Live Stripe Payment, Subscription &amp; Cancellation Events</h3>
+              <button
+                type="button"
+                className="cc-btn-print"
+                onClick={() =>
+                  downloadCsv(
+                    "cashcall-stripe-payments-ledger.csv",
+                    ["Time", "Event", "Severity", "Tenant ID", "Actor", "Details"],
+                    overview.finance!.recentPaymentEvents.map((e) => [
+                      e.created_at,
+                      e.event_type,
+                      e.severity,
+                      e.tenant_id,
+                      e.actor_email,
+                      JSON.stringify(e.metadata_json)
+                    ])
+                  )
+                }
+              >
+                Export Ledger CSV
+              </button>
+            </div>
+            {overview.finance.recentPaymentEvents.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: 13 }}>
+                No Stripe payment or subscription events recorded yet. Events stream here in real
+                time as clients add cards for 30-day free trials, renew, or cancel.
+              </p>
+            ) : (
+              <table className="cc-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Event Type</th>
+                    <th>Tenant</th>
+                    <th>Actor</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overview.finance.recentPaymentEvents.map((ev) => (
+                    <tr key={ev.id}>
+                      <td style={{ fontSize: 11 }}>{new Date(ev.created_at).toLocaleString()}</td>
+                      <td><code>{ev.event_type}</code></td>
+                      <td style={{ fontSize: 11 }}>{ev.tenant_id ?? "—"}</td>
+                      <td style={{ fontSize: 11 }}>{ev.actor_email ?? "Stripe Webhook"}</td>
+                      <td style={{ fontSize: 11, maxWidth: 320, wordBreak: "break-word" }}>
+                        {JSON.stringify(ev.metadata_json)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </>
       )}
@@ -504,6 +750,14 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
                       {s.stripe_customer_id ?? "—"}
                       <br />
                       {s.stripe_subscription_id ?? ""}
+                      {s.card_last4 ? (
+                        <div style={{ color: "#34d399" }}>
+                          {(s.card_brand ?? "CARD").toUpperCase()} •••• {s.card_last4}
+                        </div>
+                      ) : null}
+                      {s.cancel_at_period_end ? (
+                        <div style={{ color: "#fbbf24" }}>CANCELING AT PERIOD END</div>
+                      ) : null}
                     </td>
                     <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       <button
@@ -529,6 +783,18 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
                         onClick={() => void handleSubAction(s.tenant_id, "SWITCH_PLAN", { planCode: "PRO_219_ANNUAL" })}
                       >
                         Set Pro $219
+                      </button>
+                      <button
+                        type="button"
+                        className="cc-btn-print"
+                        style={{ fontSize: 11, padding: "4px 8px" }}
+                        onClick={() =>
+                          void handleSubAction(s.tenant_id, "TOGGLE_CANCEL", {
+                            cancelAtPeriodEnd: !s.cancel_at_period_end
+                          })
+                        }
+                      >
+                        {s.cancel_at_period_end ? "Resume" : "Cancel"}
                       </button>
                     </td>
                   </tr>

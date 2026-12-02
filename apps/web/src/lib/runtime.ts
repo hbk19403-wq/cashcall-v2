@@ -35,7 +35,7 @@ class CashCallServerRuntime {
     whatsappPhoneE164: "+14045550199",
     smsFallbackEnabled: true,
     emailEnabled: true,
-    dailyBriefLocalTime: "07:00",
+    dailyBriefLocalTime: "06:00",
     priceAlertThresholdBps: 300,
     minWeeklyImpactUsd: "25.00"
   };
@@ -46,9 +46,17 @@ class CashCallServerRuntime {
     // Accounts are NOT seeded here. Users, memberships, MFA factors and sessions live in the
     // control-plane database (see lib/server-auth.ts and /api/auth/*).
 
-    // Seed active 7:00 AM WhatsApp morning brief session for HBK Atlanta
+    // Seed active 6:00 AM WhatsApp morning brief session for HBK Atlanta with Daily Owner Profit & Gross Margin %
     this.whatsapp.registerMorningBriefSession({
       phoneE164: "+14045550199",
+      dailyFinancials: {
+        restaurantName: "HBK Atlanta",
+        businessDate: "2026-11-30",
+        netSalesMillicents: parseDollarsToMillicents("6420.00"),
+        cogsMillicents: parseDollarsToMillicents("1694.88"), // 26.4% Food CoGS -> 73.6% Gross Margin
+        burdenedLaborMillicents: parseDollarsToMillicents("1823.28"), // 28.4% Burdened Labor -> 54.8% Prime Cost
+        dailyOperatingOverheadMillicents: parseDollarsToMillicents("961.04") // Prorated daily rent/utils/fees -> $1,940.80 daily owner profit
+      },
       disputeActionPayload: {
         restaurantName: "HBK Atlanta",
         vendorName: "Sysco Allentown",

@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { HbkLocationDashboard } from "../../components/HbkLocationDashboard";
 import { PrintReportButton } from "../../components/PrintReportButton";
 import { TrialBannerAndOnboarding } from "../../components/TrialBannerAndOnboarding";
@@ -23,6 +24,32 @@ export default async function DashboardPage() {
 
   return (
     <div>
+      {session.isSuperAdmin && (
+        <div
+          className="cc-card"
+          style={{
+            marginBottom: 14,
+            padding: "10px 16px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 10,
+            borderColor: "#10b981",
+            background: "#022c22"
+          }}
+        >
+          <span style={{ fontSize: 13, color: "#ecfdf5" }}>
+            <strong>Operator Preview Mode:</strong> You are viewing the HBK 6-Store Restaurant
+            Canary. For subscribed clients, Stripe payments, AR &amp; AP, open the Super-Admin
+            Control Panel.
+          </span>
+          <Link href="/admin" className="cc-btn-primary" style={{ fontSize: 12.5 }}>
+            ⚡ Open Super-Admin Control Panel (/admin) →
+          </Link>
+        </div>
+      )}
+
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
         <h1 style={{ margin: 0 }}>
           {isCanaryHbk

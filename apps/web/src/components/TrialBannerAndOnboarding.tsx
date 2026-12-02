@@ -7,6 +7,7 @@ interface TrialStatusPayload {
   readonly tenantName: string;
   readonly tenantSlug: string;
   readonly planCode: string;
+  readonly pendingPlanCode: string;
   readonly licensedLocations: number;
   readonly isTrial: boolean;
   readonly isCanaryHbk: boolean;
@@ -14,6 +15,11 @@ interface TrialStatusPayload {
   readonly trialEndsAt: string | null;
   readonly isExpiredReadOnly: boolean;
   readonly reminderStage: string;
+  readonly stripeStatus: string;
+  readonly hasPaymentMethod: boolean;
+  readonly cardBrand: string | null;
+  readonly cardLast4: string | null;
+  readonly cancelAtPeriodEnd: boolean;
   readonly onboarding: {
     readonly posConnected: boolean;
     readonly payrollConnected: boolean;
@@ -50,6 +56,13 @@ export function TrialBannerAndOnboarding() {
     !status.onboarding.payrollConnected ||
     !status.onboarding.firstInvoiceUploaded;
 
+  const cardLabel =
+    status.cardBrand && status.cardLast4
+      ? `${status.cardBrand.toUpperCase()} •••• ${status.cardLast4}`
+      : status.hasPaymentMethod
+        ? "Card on file via Stripe"
+        : null;
+
   return (
     <div style={{ marginBottom: 16 }}>
       {status.isTrial && (
@@ -65,12 +78,12 @@ export function TrialBannerAndOnboarding() {
             gap: 12,
             borderColor: status.isExpiredReadOnly
               ? "#ef4444"
-              : (status.daysRemaining ?? 30) <= 7
+              : status.cancelAtPeriodEnd || (status.daysRemaining ?? 30) <= 7
                 ? "#f59e0b"
                 : "#10b981",
             background: status.isExpiredReadOnly
               ? "#450a0a"
-              : (status.daysRemaining ?? 30) <= 7
+              : status.cancelAtPeriodEnd || (status.daysRemaining ?? 30) <= 7
                 ? "#451a03"
                 : "#064e3b"
           }}
@@ -79,8 +92,18 @@ export function TrialBannerAndOnboarding() {
             {status.isExpiredReadOnly ? (
               <>
                 <strong>30-Day Trial Ended (Read-Only Vault Mode):</strong> All your historical data
-                and Document Vault invoices are safely preserved. Upgrade to resume live POS/OCR
-                sync and 6:00 AM briefs.
+                and Document Vault invoices are safely preserved. Reactivate via Stripe to resume
+                live POS/OCR sync and 6:00 AM briefs.
+              </>
+            ) : status.cancelAtPeriodEnd ? (
+              <>
+                <strong>Trial Canceled ($0.00 Will Be Charged):</strong> Full Pro access for{" "}
+                <strong>{status.tenantName}</strong> stays active for{" "}
+                <span style={{ color: "#fde68a", fontWeight: 800 }}>
+                  {status.daysRemaining ?? 0} more days
+                </span>{" "}
+                {status.trialEndsAt ? `(until ${new Date(status.trialEndsAt).toLocaleDateString()})` : ""}.
+                Resume anytime in 1 click.
               </>
             ) : (
               <>
@@ -89,13 +112,28 @@ export function TrialBannerAndOnboarding() {
                   {status.daysRemaining ?? 30} days remaining
                 </span>{" "}
                 for <strong>{status.tenantName}</strong> ({status.licensedLocations}{" "}
-                {status.licensedLocations === 1 ? "location" : "locations"}) • All Pro features
-                unlocked
+                {status.licensedLocations === 1 ? "location" : "locations"}) •{" "}
+                {cardLabel ? (
+                  <span>
+                    {cardLabel} · $0 due until{" "}
+                    {status.trialEndsAt ? new Date(status.trialEndsAt).toLocaleDateString() : "Day 30"} · Cancel anytime
+                  </span>
+                ) : (
+                  <span style={{ color: "#fde68a" }}>
+                    Add card via Stripe ($0.00 due today · cancel anytime)
+                  </span>
+                )}
               </>
             )}
           </div>
           <Link href="/settings/billing" className="cc-btn-primary" style={{ fontSize: 12.5 }}>
-            {status.isExpiredReadOnly ? "Unlock Full Access via Stripe →" : "Upgrade Anytime →"}
+            {status.isExpiredReadOnly
+              ? "Reactivate via Stripe →"
+              : status.cancelAtPeriodEnd
+                ? "Resume Subscription →"
+                : status.hasPaymentMethod
+                  ? "Manage Billing / Cancel Anytime →"
+                  : "Add Card on Stripe ($0 Today) →"}
           </Link>
         </div>
       )}

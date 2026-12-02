@@ -25,6 +25,14 @@ const TIMEZONES = [
   "Pacific/Honolulu"
 ] as const;
 
+const PLAN_OPTIONS = [
+  { code: "PRO_219_ANNUAL", label: "Pro (Annual) — $219/loc/mo after 30-day free trial (Onboarding Waived)" },
+  { code: "CORE_149_ANNUAL", label: "Core (Annual) — $149/loc/mo after 30-day free trial (Onboarding Waived)" },
+  { code: "PRO_249_M2M", label: "Pro (Month-to-Month) — $249/loc/mo after 30-day free trial" },
+  { code: "CORE_169_M2M", label: "Core (Month-to-Month) — $169/loc/mo after 30-day free trial" },
+  { code: "CPA_119_ANNUAL", label: "CPA Partner Wholesale (Annual) — $119/loc/mo after 30-day free trial" }
+] as const;
+
 export default function InviteRedeemPage() {
   const params = useParams<{ token: string }>();
   const token = typeof params?.token === "string" ? params.token : "";
@@ -37,6 +45,7 @@ export default function InviteRedeemPage() {
   const [restaurantName, setRestaurantName] = useState("");
   const [locationCount, setLocationCount] = useState(1);
   const [timezone, setTimezone] = useState("America/New_York");
+  const [planCode, setPlanCode] = useState<(typeof PLAN_OPTIONS)[number]["code"]>("PRO_219_ANNUAL");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -45,6 +54,8 @@ export default function InviteRedeemPage() {
     tenantSlug: string;
     trialDays: number;
     trialEndsAt: string;
+    planCode: string;
+    stripeCheckoutUrl: string | null;
     totpSecret: string;
     otpauthUri: string;
   } | null>(null);
@@ -94,6 +105,7 @@ export default function InviteRedeemPage() {
           restaurantName,
           locationCount,
           timezone,
+          planCode,
           password
         })
       });
@@ -102,6 +114,8 @@ export default function InviteRedeemPage() {
         tenantSlug?: string;
         trialDays?: number;
         trialEndsAt?: string;
+        planCode?: string;
+        stripeCheckoutUrl?: string | null;
         totpSecret?: string;
         otpauthUri?: string;
         message?: string;
@@ -114,6 +128,8 @@ export default function InviteRedeemPage() {
         tenantSlug: data.tenantSlug ?? "workspace",
         trialDays: data.trialDays ?? 30,
         trialEndsAt: data.trialEndsAt ?? "",
+        planCode: data.planCode ?? planCode,
+        stripeCheckoutUrl: data.stripeCheckoutUrl ?? null,
         totpSecret: data.totpSecret ?? "",
         otpauthUri: data.otpauthUri ?? ""
       });
@@ -147,17 +163,18 @@ export default function InviteRedeemPage() {
 
   if (activated) {
     return (
-      <div className="cc-card" style={{ maxWidth: 620, margin: "24px auto", borderColor: "#10b981" }}>
-        <span className="cc-badge cc-badge-ok">✓ {activated.trialDays}-DAY FULL ACCESS TRIAL PROVISIONED</span>
-        <h1 style={{ margin: "10px 0 8px 0" }}>Your Isolated CashCall Workspace Is Ready!</h1>
+      <div className="cc-card" style={{ maxWidth: 640, margin: "24px auto", borderColor: "#10b981" }}>
+        <span className="cc-badge cc-badge-ok">✓ WORKSPACE PROVISIONED · STEP 2 OF 2: ADD CARD ($0.00 TODAY)</span>
+        <h1 style={{ margin: "10px 0 8px 0" }}>Save Your 2FA Key &amp; Complete Stripe Free Trial</h1>
         <p style={{ color: "#cbd5e1", lineHeight: 1.6 }}>
-          Your dedicated workspace (<code>{activated.tenantSlug}</code>) and per-tenant AES-256 AWS
-          KMS encryption key are initialized with <strong>100% of Pro features unlocked</strong>{" "}
-          through <strong>{new Date(activated.trialEndsAt).toLocaleDateString()}</strong>.
+          Your isolated workspace (<code>{activated.tenantSlug}</code>) and per-tenant AES-256 AWS
+          KMS key are ready with <strong>{activated.trialDays} days free ($0.00 due today)</strong>{" "}
+          through <strong>{new Date(activated.trialEndsAt).toLocaleDateString()}</strong>. Cancel
+          anytime in 1 click before Day {activated.trialDays} and pay $0.
         </p>
 
         <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10, padding: 14, margin: "16px 0" }}>
-          <strong style={{ color: "#34d399" }}>Save Your 2FA Authenticator Key (Shown Once)</strong>
+          <strong style={{ color: "#34d399" }}>1. Save Your 2FA Authenticator Key (Shown Once)</strong>
           <p style={{ fontSize: 12.5, color: "#94a3b8", margin: "6px 0" }}>
             Add this key to Google Authenticator, 1Password, or Authy so future logins stay MFA-protected:
           </p>
@@ -166,17 +183,44 @@ export default function InviteRedeemPage() {
           </div>
         </div>
 
-        <Link href="/dashboard" className="cc-btn-primary" style={{ display: "inline-block", padding: "12px 20px" }}>
-          Enter My Prime-Cost Command Center →
-        </Link>
+        <div style={{ background: "#064e3b", border: "1px solid #10b981", borderRadius: 10, padding: 14, margin: "16px 0" }}>
+          <strong style={{ color: "#ecfdf5" }}>2. Securely Add Your Card via Stripe ($0.00 Charged Today)</strong>
+          <p style={{ fontSize: 12.5, color: "#a7f3d0", margin: "6px 0 12px 0", lineHeight: 1.5 }}>
+            Powered by Stripe PCI-DSS Checkout. Your card is never touched by CashCall servers,
+            nothing is billed for {activated.trialDays} full days, and you can cancel anytime in 1
+            click from Billing Settings.
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            {activated.stripeCheckoutUrl ? (
+              <a
+                href={activated.stripeCheckoutUrl}
+                className="cc-btn-primary"
+                style={{ display: "inline-block", padding: "12px 20px", fontWeight: 700 }}
+              >
+                Continue to Stripe Card Setup ($0.00 Due Today) →
+              </a>
+            ) : (
+              <Link
+                href="/settings/billing"
+                className="cc-btn-primary"
+                style={{ display: "inline-block", padding: "12px 20px", fontWeight: 700 }}
+              >
+                Add Card in Billing Settings ($0.00 Due Today) →
+              </Link>
+            )}
+            <Link href="/dashboard" className="cc-btn-print" style={{ padding: "11px 16px" }}>
+              Open Dashboard First
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: "20px auto" }}>
+    <div style={{ maxWidth: 620, margin: "20px auto" }}>
       <span className="cc-badge cc-badge-ok">
-        APPROVED INVITE · {meta.trialDays}-DAY FULL PRO TRIAL · $0 DUE TODAY
+        APPROVED INVITE · {meta.trialDays}-DAY FREE TRIAL · $0.00 DUE TODAY · CANCEL ANYTIME
       </span>
       <h1 style={{ margin: "10px 0 6px 0" }}>Activate Your CashCall Workspace</h1>
       <p style={{ color: "#94a3b8", marginTop: 0 }}>
@@ -235,6 +279,22 @@ export default function InviteRedeemPage() {
           </div>
         </div>
 
+        <div style={{ marginBottom: 12 }}>
+          <label htmlFor="inv-plan" style={{ display: "block", fontSize: 13, marginBottom: 4, color: "#cbd5e1" }}>
+            Post-Trial Plan (Charged Only After Day {meta.trialDays} — Cancel Anytime in 1 Click) *
+          </label>
+          <select
+            id="inv-plan"
+            className="cc-select"
+            value={planCode}
+            onChange={(e) => setPlanCode(e.target.value as (typeof PLAN_OPTIONS)[number]["code"])}
+          >
+            {PLAN_OPTIONS.map((p) => (
+              <option key={p.code} value={p.code}>{p.label}</option>
+            ))}
+          </select>
+        </div>
+
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="inv-pass" style={{ display: "block", fontSize: 13, marginBottom: 4, color: "#cbd5e1" }}>
             Create Strong Password (12+ characters) *
@@ -252,8 +312,12 @@ export default function InviteRedeemPage() {
         </div>
 
         <button type="submit" className="cc-btn-primary" disabled={submitting} style={{ width: "100%", padding: "12px 16px" }}>
-          {submitting ? "Provisioning Isolated Workspace & KMS Key..." : `Activate ${meta.trialDays}-Day Full Access Trial →`}
+          {submitting ? "Provisioning Workspace & Stripe Trial..." : `Continue to Stripe Card Setup ($0.00 Due Today) →`}
         </button>
+
+        <p style={{ fontSize: 12, color: "#94a3b8", marginTop: 10, marginBottom: 0, textAlign: "center" }}>
+          🔒 Card verified securely via Stripe · $0.00 charged for {meta.trialDays} days · Cancel anytime with 1 click
+        </p>
       </form>
     </div>
   );

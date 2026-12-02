@@ -18,6 +18,12 @@ import {
   sha256Hex,
   writeAuditEvent
 } from "../../../../lib/server-auth";
+import {
+  createOrGetStripeCustomer,
+  createStripeTrialCheckoutSession,
+  isStripeConfigured,
+  type PaidPlanCode
+} from "../../../../lib/stripe";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,6 +34,16 @@ const RedeemSchema = z.object({
   restaurantName: z.string().trim().min(2).max(140),
   locationCount: z.coerce.number().int().min(1).max(500).default(1),
   timezone: z.string().trim().min(3).max(64).default("America/New_York"),
+  planCode: z
+    .enum([
+      "CORE_149_ANNUAL",
+      "CORE_169_M2M",
+      "PRO_219_ANNUAL",
+      "PRO_249_M2M",
+      "CPA_119_ANNUAL",
+      "CPA_139_M2M"
+    ])
+    .default("PRO_219_ANNUAL"),
   password: z.string().min(12).max(1024)
 });
 
@@ -222,14 +238,53 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
       await sql`
         INSERT INTO subscriptions (
-          tenant_id, plan_code, billing_interval, licensed_locations,
+          tenant_id, plan_code, pending_plan_code, billing_interval, licensed_locations,
           onboarding_fee_waived, ocr_monthly_cap_per_loc,
-          trial_starts_at, trial_ends_at, current_period_start, current_period_end
+          stripe_status, trial_starts_at, trial_ends_at, current_period_start, current_period_end
         ) VALUES (
-          ${tenantId}, 'TRIAL_30D', 'MONTHLY', ${parsed.data.locationCount},
-          TRUE, 500, NOW(), ${trialEndsAt}::timestamptz, NOW(), ${trialEndsAt}::timestamptz
+          ${tenantId}, 'TRIAL_30D', ${parsed.data.planCode}, 'MONTHLY', ${parsed.data.locationCount},
+          TRUE, 500, 'incomplete', NOW(), ${trialEndsAt}::timestamptz, NOW(), ${trialEndsAt}::timestamptz
         )
       `;
+    }
+
+    // 2b. Create seamless Stripe Checkout Session capturing card upfront ($0.00 due today, cancel anytime)
+    let stripeCheckoutUrl: string | null = null;
+    let stripeCheckoutSessionId: string | null = null;
+    if (isStripeConfigured()) {
+      try {
+        const customerId = await createOrGetStripeCustomer({
+          email,
+          name: parsed.data.restaurantName,
+          tenantId,
+          tenantSlug: slug
+        });
+        const appUrl = (process.env["NEXT_PUBLIC_APP_URL"] || req.nextUrl.origin).replace(/\/$/, "");
+        const checkout = await createStripeTrialCheckoutSession({
+          customerId,
+          tenantId,
+          tenantSlug: slug,
+          legalName: parsed.data.restaurantName,
+          planCode: parsed.data.planCode as PaidPlanCode,
+          locationCount: parsed.data.locationCount,
+          trialDays,
+          successUrl: `${appUrl}/settings/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${appUrl}/settings/billing?checkout=canceled`
+        });
+        stripeCheckoutUrl = checkout.url;
+        stripeCheckoutSessionId = checkout.sessionId;
+
+        await sql`
+          UPDATE subscriptions
+          SET stripe_customer_id = ${customerId},
+              stripe_checkout_session_id = ${checkout.sessionId},
+              pending_plan_code = ${parsed.data.planCode},
+              updated_at = NOW()
+          WHERE tenant_id = ${tenantId}
+        `;
+      } catch {
+        /* non-blocking: client can always attach card from /settings/billing */
+      }
     }
 
     // 3. Create User + Encrypted TOTP MFA factor + Active OWNER Membership
@@ -321,6 +376,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         tenantSlug: slug,
         trialDays,
         trialEndsAt,
+        planCode: parsed.data.planCode,
+        stripeCheckoutUrl,
+        stripeCheckoutSessionId,
         totpSecret,
         otpauthUri: buildOtpAuthUri(email, totpSecret)
       },

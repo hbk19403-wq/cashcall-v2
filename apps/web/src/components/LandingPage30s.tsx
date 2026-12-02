@@ -498,21 +498,21 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                   </div>
 
                   <div className="cc-v3-wa-metrics">
+                    <div className="cc-v3-wa-total">
+                      <span>You Made Yesterday</span>
+                      <strong className="cc-v3-txt-ok">$1,940.80 / day</strong>
+                    </div>
+                    <div>
+                      <span>Gross Margin</span>
+                      <strong className="cc-v3-txt-ok">73.6% ($4,725)</strong>
+                    </div>
                     <div>
                       <span>True Net Sales</span>
                       <strong>$6,420.00</strong>
                     </div>
                     <div>
-                      <span>Food Cost (7-Day)</span>
-                      <strong className="cc-v3-txt-ok">26.4%</strong>
-                    </div>
-                    <div>
-                      <span>Burdened Labor</span>
-                      <strong className="cc-v3-txt-ok">28.4%</strong>
-                    </div>
-                    <div className="cc-v3-wa-total">
-                      <span>Prime Cost</span>
-                      <strong className="cc-v3-txt-ok">54.8%</strong>
+                      <span>Food / Labor / Prime</span>
+                      <strong className="cc-v3-txt-ok">26.4% · 28.4% · 54.8%</strong>
                     </div>
                   </div>
 
@@ -678,12 +678,16 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                         </div>
                         <div className="cc-v3-scene-alert-kpis">
                           <div>
-                            <small>True Sales</small>
-                            <strong>$6,420</strong>
+                            <small>You Made Yesterday</small>
+                            <strong className="cc-v3-txt-ok">$1,940.80</strong>
+                          </div>
+                          <div>
+                            <small>Gross Margin</small>
+                            <strong className="cc-v3-txt-ok">73.6%</strong>
                           </div>
                           <div>
                             <small>Prime Cost</small>
-                            <strong className="cc-v3-txt-ok">54.8%</strong>
+                            <strong>54.8%</strong>
                           </div>
                         </div>
                         <div className="cc-v3-wa-alert">

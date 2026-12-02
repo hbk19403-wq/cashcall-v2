@@ -6,8 +6,8 @@ export const runtime = "nodejs";
 
 /**
  * GET /api/trial/status
- * Returns live 30-day trial countdown, Day 23/28/30 lifecycle state, and onboarding readiness
- * strictly scoped to the signed-in tenant.
+ * Returns live 30-day trial countdown, Stripe card-on-file & cancel-anytime status,
+ * Day 23/28/30 lifecycle state, and onboarding readiness strictly scoped to the signed-in tenant.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const auth = await requireSession(req);
@@ -26,7 +26,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         t.slug,
         t.status AS tenant_status,
         s.plan_code,
+        s.pending_plan_code,
         s.licensed_locations,
+        s.stripe_subscription_id,
+        s.stripe_status,
+        s.card_brand,
+        s.card_last4,
+        s.cancel_at_period_end,
         s.trial_starts_at,
         s.trial_ends_at,
         s.trial_locked_at
@@ -40,7 +46,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       slug: string;
       tenant_status: string;
       plan_code: string | null;
+      pending_plan_code: string | null;
       licensed_locations: number | null;
+      stripe_subscription_id: string | null;
+      stripe_status: string | null;
+      card_brand: string | null;
+      card_last4: string | null;
+      cancel_at_period_end: boolean | null;
       trial_starts_at: string | null;
       trial_ends_at: string | null;
       trial_locked_at: string | null;
@@ -51,12 +63,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 });
     }
 
-    const isTrial = row.plan_code === "TRIAL_30D" || row.tenant_status === "TRIAL";
+    const isTrial =
+      row.stripe_status === "trialing" ||
+      row.plan_code === "TRIAL_30D" ||
+      row.tenant_status === "TRIAL";
     const nowMs = Date.now();
     const endMs = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : null;
     const daysRemaining =
       isTrial && endMs !== null ? Math.max(0, Math.ceil((endMs - nowMs) / (24 * 3600 * 1000))) : null;
-    const isExpiredReadOnly = isTrial && daysRemaining !== null && daysRemaining <= 0;
+    const isExpiredReadOnly =
+      row.stripe_status === "canceled" || (isTrial && daysRemaining !== null && daysRemaining <= 0);
 
     const reminderStage = !isTrial
       ? "PAID_ACTIVE"
@@ -75,6 +91,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       tenantName: row.display_name,
       tenantSlug: row.slug,
       planCode: row.plan_code ?? "TRIAL_30D",
+      pendingPlanCode: row.pending_plan_code ?? "PRO_219_ANNUAL",
       licensedLocations: row.licensed_locations ?? 1,
       isTrial,
       isCanaryHbk,
@@ -82,6 +99,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       trialEndsAt: row.trial_ends_at,
       isExpiredReadOnly,
       reminderStage,
+      stripeStatus: row.stripe_status ?? (isTrial ? "trialing" : "active"),
+      hasPaymentMethod: Boolean(row.stripe_subscription_id || row.card_last4),
+      cardBrand: row.card_brand,
+      cardLast4: row.card_last4,
+      cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
       onboarding: {
         posConnected: isCanaryHbk,
         payrollConnected: isCanaryHbk,
