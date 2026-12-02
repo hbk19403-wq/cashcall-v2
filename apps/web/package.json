@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node --experimental-strip-types ../../scripts/migrate-control-plane.ts && next build",
     "start": "next start"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
     "@cashcall/pricing-config": "*",
     "@cashcall/security-vault": "*",
     "@cashcall/tenant-db": "*",
+    "@neondatabase/serverless": "^1.0.2",
     "drizzle-orm": "^0.38.4",
     "next": "^15.5.0",
     "react": "^19.0.0",

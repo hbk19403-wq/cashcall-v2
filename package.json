@@ -12,6 +12,7 @@
     "build": "npm run typecheck && npm run build:web",
     "build:web": "npm --workspace=@cashcall/web run build",
     "start:ops": "node --experimental-strip-types apps/control-plane/src/bin.ts",
+    "migrate:control": "node --experimental-strip-types scripts/migrate-control-plane.ts",
     "migrate:hbk": "node --experimental-strip-types tools/migrate-hbk-xlsx/src/run.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
@@ -41,6 +42,7 @@
     "vitest": "^3.0.4"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
     "drizzle-orm": "^0.38.4",
     "next": "^15.5.0",
     "zod": "^3.24.1"
