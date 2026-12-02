@@ -1,0 +1,297 @@
+/**
+ * CashCall v2 authentication core.
+ *
+ * Dependency-free and Web-Crypto only, so the same code runs in Edge middleware and in
+ * Node route handlers, and can be unit-tested without a build.
+ *
+ *  - Session token: HMAC-SHA256 signed, expiring, carries who the user is and what they may see.
+ *  - TOTP: RFC 6238 (SHA-1, 6 digits, 30-second step), per-user secret.
+ *  - Access policy: one list that says which paths are public. Everything else needs a session.
+ */
+
+export const SESSION_COOKIE = "__Host-cc_sid";
+export const SESSION_TTL_SECONDS = 8 * 60 * 60;
+export const MIN_SECRET_LENGTH = 32;
+
+export type SessionRole =
+  | "OWNER" | "CPA_ADVISOR" | "MULTI_UNIT_DIRECTOR" | "GM" | "CHEF" | "AP_CLERK" | "VIEWER";
+
+const ROLES: readonly string[] = ["OWNER", "CPA_ADVISOR", "MULTI_UNIT_DIRECTOR", "GM", "CHEF", "AP_CLERK", "VIEWER"];
+
+export interface SessionClaims {
+  /** Session id (row in auth_sessions is keyed by its SHA-256). */
+  readonly sid: string;
+  readonly uid: string;
+  readonly email: string;
+  readonly role: SessionRole;
+  readonly tenantId: string;
+  readonly tenantSlug: string;
+  /** Location ids this member may see. Empty means "all locations of the tenant" for tenant-wide roles. */
+  readonly locations: readonly string[];
+  /** Expiry, epoch seconds. */
+  readonly exp: number;
+}
+
+// ── encoding helpers ──────────────────────────────────────────────────────────
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(text: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) return null;
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  try {
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Constant-time comparison of two byte arrays. */
+export function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+async function hmac(hash: "SHA-256" | "SHA-1", key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, data as BufferSource));
+}
+
+// ── session token ─────────────────────────────────────────────────────────────
+
+/** True when the server has a usable signing secret. Without one, nothing protected is served. */
+export function isSecretUsable(secret: string | undefined | null): secret is string {
+  return typeof secret === "string" && secret.length >= MIN_SECRET_LENGTH;
+}
+
+export async function signSession(claims: SessionClaims, secret: string): Promise<string> {
+  if (!isSecretUsable(secret)) throw new Error("SESSION_SECRET_NOT_CONFIGURED");
+  const body = toBase64Url(enc.encode(JSON.stringify(claims)));
+  const sig = await hmac("SHA-256", enc.encode(secret), enc.encode(`v1.${body}`));
+  return `v1.${body}.${toBase64Url(sig)}`;
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+/**
+ * Returns the claims only if the token is well-formed, correctly signed, not expired, and every
+ * field has the expected type. Anything else returns null: never throws, never partially trusts.
+ */
+export async function verifySession(
+  token: string | undefined | null,
+  secret: string | undefined | null,
+  nowMs: number = Date.now()
+): Promise<SessionClaims | null> {
+  if (!token || !isSecretUsable(secret)) return null;
+  if (token.length > 4096) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  const body = parts[1] ?? "";
+  const given = fromBase64Url(parts[2] ?? "");
+  if (!given || given.length !== 32) return null;
+  const expected = await hmac("SHA-256", enc.encode(secret), enc.encode(`v1.${body}`));
+  if (!timingSafeEqualBytes(given, expected)) return null;
+
+  const raw = fromBase64Url(body);
+  if (!raw) return null;
+  let c: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(dec.decode(raw));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    c = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const sid = c["sid"], uid = c["uid"], email = c["email"], role = c["role"];
+  const tenantId = c["tenantId"], tenantSlug = c["tenantSlug"], locations = c["locations"], exp = c["exp"];
+  if (
+    typeof sid !== "string" || sid.length < 16 ||
+    typeof uid !== "string" || uid.length === 0 ||
+    typeof email !== "string" ||
+    typeof role !== "string" || !ROLES.includes(role) ||
+    typeof tenantId !== "string" || tenantId.length === 0 ||
+    typeof tenantSlug !== "string" ||
+    !isStringArray(locations) ||
+    typeof exp !== "number" || !Number.isFinite(exp)
+  ) {
+    return null;
+  }
+  if (exp * 1000 <= nowMs) return null;
+  return { sid, uid, email, role: role as SessionRole, tenantId, tenantSlug, locations, exp };
+}
+
+export function buildSessionCookie(token: string, maxAgeSeconds: number = SESSION_TTL_SECONDS): string {
+  return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+export function buildClearSessionCookie(): string {
+  return `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+}
+
+/** Reads one cookie from a Cookie header. The first occurrence wins. */
+export function readCookie(cookieHeader: string | null | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+  }
+  return null;
+}
+
+// ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export function base32Encode(bytes: Uint8Array): string {
+  let bits = 0, value = 0, out = "";
+  for (const b of bytes) {
+    value = ((value << 8) | b) & 0xffff;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+export function base32Decode(text: string): Uint8Array | null {
+  const clean = text.replace(/[\s=-]/g, "").toUpperCase();
+  if (clean.length === 0) return null;
+  let bits = 0, value = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) return null;
+    value = ((value << 5) | idx) & 0xffff;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+/** A new 160-bit TOTP secret, base32. */
+export function generateTotpSecret(): string {
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  return base32Encode(bytes);
+}
+
+export async function totpAt(secretBase32: string, timeMs: number, stepSeconds = 30, digits = 6): Promise<string | null> {
+  const key = base32Decode(secretBase32);
+  if (!key || key.length < 10) return null;
+  const counter = Math.floor(timeMs / 1000 / stepSeconds);
+  const msg = new Uint8Array(8);
+  let c = counter;
+  for (let i = 7; i >= 0; i--) {
+    msg[i] = c % 256;
+    c = Math.floor(c / 256);
+  }
+  const mac = await hmac("SHA-1", key, msg);
+  const offset = (mac[mac.length - 1] ?? 0) & 0x0f;
+  const bin =
+    (((mac[offset] ?? 0) & 0x7f) * 0x1000000) +
+    ((mac[offset + 1] ?? 0) << 16) +
+    ((mac[offset + 2] ?? 0) << 8) +
+    (mac[offset + 3] ?? 0);
+  return String(bin % 10 ** digits).padStart(digits, "0");
+}
+
+/** Accepts the current code and one step either side (clock drift). */
+export async function verifyTotp(code: string | undefined | null, secretBase32: string, nowMs: number = Date.now()): Promise<boolean> {
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return false;
+  let ok = false;
+  for (const drift of [-1, 0, 1]) {
+    const expected = await totpAt(secretBase32, nowMs + drift * 30_000);
+    if (expected && timingSafeEqualBytes(enc.encode(expected), enc.encode(code))) ok = true;
+  }
+  return ok;
+}
+
+export function buildOtpAuthUri(email: string, secretBase32: string, issuer = "CashCall"): string {
+  return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secretBase32}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+}
+
+// ── access policy ─────────────────────────────────────────────────────────────
+
+/** Marketing and legal pages anyone may read. Exact matches only. */
+const PUBLIC_PAGES: readonly string[] = [
+  "/", "/login", "/signup", "/setup", "/pricing", "/security", "/privacy", "/terms", "/dpa",
+  "/investors", "/audit-free", "/sandbox"
+];
+
+/** API routes that work without a session. Each one authenticates in its own way or serves no tenant data. */
+const PUBLIC_API: readonly string[] = [
+  "/api/auth/login",            // checks password + TOTP
+  "/api/auth/logout",
+  "/api/auth/setup",            // checks SETUP_TOKEN, only while no user exists
+  "/api/auth/signup-invite",    // refuses until invites are database-backed
+  "/api/health",
+  "/api/sandbox",               // deterministic sample data, no tenant
+  "/api/plg/overcharge-audit"   // public calculator on /audit-free
+];
+
+/** Called by other companies' servers. No session; each verifies a signature or shared secret itself. */
+const WEBHOOK_API: readonly string[] = [
+  "/api/webhooks/stripe",
+  "/api/webhooks/twilio-whatsapp",
+  "/api/webhooks/inbound-email"
+];
+
+const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt))$/;
+
+export type AccessClass = "public" | "webhook" | "protected-page" | "protected-api";
+
+/**
+ * Classifies a request path. Default is protected: a new page or route is private until it is
+ * added to a list above. Only an exact, already-normal path can match a public entry, so
+ * "/dashboard/", "//login/../dashboard" or "/API/x" can never be mistaken for a public one.
+ */
+export function classifyPath(rawPathname: string): AccessClass {
+  let p = rawPathname;
+  try { p = decodeURIComponent(rawPathname); } catch { /* keep raw: it will not match a public entry */ }
+  const lower = p.toLowerCase();
+  const isApi = lower === "/api" || lower.startsWith("/api/") || lower.startsWith("//api") || lower.includes("/api/");
+  const hostile = p.includes("..") || p.includes("\\") || p.includes("\0") || p.includes("//") || p.includes("%");
+  if (hostile) return isApi ? "protected-api" : "protected-page";
+  if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
+
+  if (p === "/api" || p.startsWith("/api/")) {
+    if (WEBHOOK_API.includes(p)) return "webhook";
+    if (PUBLIC_API.includes(p)) return "public";
+    return "protected-api";
+  }
+  if (PUBLIC_PAGES.includes(p)) return "public";
+  if (PUBLIC_FILES.test(p)) return "public";
+  return isApi ? "protected-api" : "protected-page";
+}
+
+/** Only same-site relative paths are accepted as a post-login destination (no open redirect). */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.includes("://")) return "/dashboard";
+  const path = next.split(/[?#]/)[0] ?? "";
+  if (classifyPath(path) !== "protected-page") return "/dashboard";
+  return next;
+}
+
+/** Headers the middleware sets for downstream code. Any copy sent by the client is deleted first. */
+export const IDENTITY_HEADERS = ["x-cc-user-id", "x-cc-user-email", "x-cc-role", "x-cc-tenant-id", "x-cc-tenant-slug", "x-cc-locations", "x-cc-session-id"] as const;

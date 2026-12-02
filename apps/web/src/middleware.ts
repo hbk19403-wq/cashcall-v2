@@ -1,14 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  IDENTITY_HEADERS,
+  SESSION_COOKIE,
+  classifyPath,
+  isSecretUsable,
+  verifySession
+} from "./lib/auth-core";
 
 /**
- * CashCall v2 — Edge Security & Subdomain Middleware (AUD-006, AUD-007, AUD-008, AUD-009)
- * Official Next.js 15 Nonce CSP pattern:
- * - Forwards `x-nonce` & `Content-Security-Policy` on incoming request headers so Next.js
- *   automatically stamps `nonce="<nonce>"` onto every hydrated `<script>` & RSC chunk.
- * - Production enforces strict `script-src 'self' 'nonce-...' 'strict-dynamic'` (zero 'unsafe-eval', zero 'unsafe-inline').
- * - Local `next dev` adds `'unsafe-eval'` strictly in development mode for Webpack HMR only.
+ * CashCall v2 — authentication gate + security headers.
+ *
+ * 1. Authentication. Every page and API route is private unless lib/auth-core.ts lists it as
+ *    public or as a webhook. A private request needs a valid signed session cookie; without one a
+ *    page redirects to /login and an API call gets 401. If SESSION_SECRET is missing the gate
+ *    fails closed: nothing private is served.
+ * 2. Identity. The verified user, role, tenant and locations are passed to route handlers in
+ *    x-cc-* request headers. Copies of those headers sent by the client are always removed first.
+ * 3. Nonce CSP and the other security headers, as before.
  */
-export function middleware(req: NextRequest): NextResponse {
+export async function middleware(req: NextRequest): Promise<NextResponse> {
   const nonceBytes = new Uint8Array(16);
   crypto.getRandomValues(nonceBytes);
   const nonce = btoa(String.fromCharCode(...nonceBytes));
@@ -29,31 +39,63 @@ export function middleware(req: NextRequest): NextResponse {
     "form-action 'self'"
   ].join("; ");
 
+  const applySecurityHeaders = (res: NextResponse): NextResponse => {
+    res.headers.set("Content-Security-Policy", csp);
+    res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.headers.set("X-Request-Nonce", nonce);
+    return res;
+  };
+
   const requestHeaders = new Headers(req.headers);
+  // Never trust identity headers from the outside.
+  for (const h of IDENTITY_HEADERS) requestHeaders.delete(h);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const res = NextResponse.next({
-    request: { headers: requestHeaders }
-  });
-  res.headers.set("Content-Security-Policy", csp);
-  res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
-  res.headers.set("X-Content-Type-Options", "nosniff");
-  res.headers.set("X-Frame-Options", "DENY");
-  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.headers.set("X-Request-Nonce", nonce);
-  return res;
+  const access = classifyPath(req.nextUrl.pathname);
+  const secret = process.env.SESSION_SECRET;
+  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
+
+  if ((access === "protected-api" || access === "protected-page") && !session) {
+    if (access === "protected-api") {
+      const configured = isSecretUsable(secret);
+      const res = NextResponse.json(
+        configured
+          ? { error: "UNAUTHENTICATED", message: "Sign in required" }
+          : { error: "AUTH_NOT_CONFIGURED", message: "Sign-in is not configured on this server" },
+        { status: configured ? 401 : 503 }
+      );
+      res.headers.set("Cache-Control", "no-store");
+      return applySecurityHeaders(res);
+    }
+    const login = new URL("/login", req.url);
+    login.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
+    return applySecurityHeaders(NextResponse.redirect(login, 307));
+  }
+
+  if (session) {
+    requestHeaders.set("x-cc-user-id", session.uid);
+    requestHeaders.set("x-cc-user-email", session.email);
+    requestHeaders.set("x-cc-role", session.role);
+    requestHeaders.set("x-cc-tenant-id", session.tenantId);
+    requestHeaders.set("x-cc-tenant-slug", session.tenantSlug);
+    requestHeaders.set("x-cc-locations", session.locations.join(","));
+    requestHeaders.set("x-cc-session-id", session.sid);
+  }
+
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
+  if (access === "protected-api" || access === "protected-page") {
+    // Signed-in pages and data must never sit in a shared cache.
+    res.headers.set("Cache-Control", "no-store");
+  }
+  return applySecurityHeaders(res);
 }
 
 export const config = {
-  matcher: [
-    {
-      source: "/((?!api|_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" }
-      ]
-    },
-    "/api/:path*"
-  ]
+  // Every request except Next's own static assets. There is deliberately no "skip when the request
+  // looks like a prefetch" condition: a caller can set those headers, and that would skip the gate.
+  matcher: ["/((?!_next/static|_next/image).*)"]
 };

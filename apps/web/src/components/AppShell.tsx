@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SignOutButton } from "./SignOutButton";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -48,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link className="cc-nav-link" href="/settings/notifications">WhatsApp &amp; Alerts</Link>
           <Link className="cc-nav-link" href="/settings/billing">Billing &amp; Plan</Link>
           <Link className="cc-nav-link" href="/audit-free">Free 90-Day Audit</Link>
+          <SignOutButton />
           <hr style={{ borderColor: "#1f2937", width: "100%" }} />
           <Link className="cc-nav-link" href="/pricing">Pricing</Link>
           <Link className="cc-nav-link" href="/investors">Investors</Link>

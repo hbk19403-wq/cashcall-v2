@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { neon } from "@neondatabase/serverless";
 import { formatMillicentsToUsd, parseDollarsToMillicents } from "@cashcall/domain-money";
+import { requireSession } from "../../../../lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -107,25 +108,44 @@ async function loadStoresFromNeonOrFallback(): Promise<{
  * - CHEF: Food Cost %, inventory & short-pays ONLY — zero salary/payroll PII exposed!
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
+  const session = auth.session;
+
+  // What the signed-in member is allowed to see comes from their session, not from the URL.
+  const tenantWide = session.role === "OWNER" || session.role === "CPA_ADVISOR";
+  const sessionView: "OWNER" | "CPA_ADVISOR" | "GM" | "CHEF" =
+    session.role === "OWNER" || session.role === "CPA_ADVISOR"
+      ? session.role
+      : session.role === "GM" || session.role === "MULTI_UNIT_DIRECTOR"
+        ? "GM"
+        : "CHEF";
+
   const parsed = RoleQuerySchema.safeParse({
-    role: req.nextUrl.searchParams.get("role") ?? "OWNER",
+    role: req.nextUrl.searchParams.get("role") ?? sessionView,
     allowedLocations: req.nextUrl.searchParams.get("allowedLocations") ?? undefined
   });
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_ROLE_QUERY" }, { status: 400 });
   }
 
-  const { role, allowedLocations } = parsed.data;
+  // "?role=" is a preview for tenant-wide members to see what a narrower role sees.
+  // Anyone else always gets their own role, whatever the URL says.
+  const role = tenantWide ? parsed.data.role : sessionView;
   const { source, rows } = await loadStoresFromNeonOrFallback();
-  const allowedSet =
-    allowedLocations && allowedLocations.trim().length > 0
-      ? new Set(allowedLocations.split(",").map((s) => s.trim()))
-      : null;
 
-  const scopedStores =
-    role === "OWNER" || role === "CPA_ADVISOR" || !allowedSet
-      ? rows
-      : rows.filter((s) => allowedSet.has(s.id));
+  let allowedSet: Set<string> | null = null;
+  if (!tenantWide) {
+    allowedSet = new Set(session.locations); // empty set = no locations: fail closed
+  } else if (role !== "OWNER" && role !== "CPA_ADVISOR") {
+    const previewList = parsed.data.allowedLocations;
+    allowedSet = previewList && previewList.trim().length > 0
+      ? new Set(previewList.split(",").map((part: string) => part.trim()))
+      : null;
+  }
+
+  const visible: Set<string> | null = allowedSet;
+  const scopedStores = visible === null ? rows : rows.filter((s) => visible.has(s.id));
 
   const stores = scopedStores.map((s) => {
     const base = {

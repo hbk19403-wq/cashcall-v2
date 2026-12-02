@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { parseBroadlinerEdiCsv } from "@cashcall/ocr-pipeline";
+import { secretsEqual } from "../../../../lib/server-auth";
 import { getServerRuntime } from "../../../../lib/runtime";
 
 const InboundEmailSchema = z.object({
@@ -16,6 +17,16 @@ const InboundEmailSchema = z.object({
  * Enforces DKIM verification on ap+<token>@ingest.cashcall.io and executes deterministic dedup + math gate.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // Only our mail provider may call this. It must present the shared secret; the "dkimPass"
+  // field in the body is information from that provider, not proof of who is calling.
+  const expected = process.env["INBOUND_EMAIL_WEBHOOK_SECRET"];
+  if (!expected || expected.length < 24) {
+    return NextResponse.json({ error: "WEBHOOK_NOT_CONFIGURED" }, { status: 503 });
+  }
+  if (!secretsEqual(req.headers.get("x-webhook-secret") ?? "", expected)) {
+    return NextResponse.json({ error: "INVALID_WEBHOOK_SECRET" }, { status: 401 });
+  }
+
   const parsed = InboundEmailSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_INBOUND_PAYLOAD" }, { status: 400 });

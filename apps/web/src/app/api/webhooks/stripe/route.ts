@@ -29,7 +29,11 @@ const StripeEventSchema = z.object({
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const rawBody = await req.text();
   const sigHeader = req.headers.get("stripe-signature") ?? "";
-  const webhookSecret = process.env["STRIPE_WEBHOOK_SECRET"] ?? "whsec_cashcall_test_secret";
+  const webhookSecret = process.env["STRIPE_WEBHOOK_SECRET"];
+  if (!webhookSecret) {
+    // No secret configured: refuse. A built-in default would let anyone forge billing events.
+    return NextResponse.json({ error: "WEBHOOK_NOT_CONFIGURED" }, { status: 503 });
+  }
 
   const valid = verifyStripeWebhookSignature({
     rawBody,

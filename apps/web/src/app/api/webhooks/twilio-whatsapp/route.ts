@@ -7,11 +7,14 @@ import { getServerRuntime } from "../../../../lib/runtime";
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const rt = getServerRuntime();
-  const authToken = process.env["TWILIO_AUTH_TOKEN"] ?? "twilio_test_secret_token_999";
+  const authToken = process.env["TWILIO_AUTH_TOKEN"];
+  if (!authToken) {
+    // No token configured: refuse. A built-in default would let anyone forge inbound messages.
+    return NextResponse.json({ error: "WEBHOOK_NOT_CONFIGURED" }, { status: 503 });
+  }
   const signatureHeader = req.headers.get("x-twilio-signature") ?? "";
-  const webhookUrl =
-    req.headers.get("x-cashcall-webhook-url") ??
-    `${req.nextUrl.origin}${req.nextUrl.pathname}`;
+  // The signed URL is this server's own address, never one supplied by the caller.
+  const webhookUrl = `${req.nextUrl.origin}${req.nextUrl.pathname}`;
 
   const form = await req.formData().catch(() => null);
   if (!form) {

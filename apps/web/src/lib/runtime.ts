@@ -8,8 +8,6 @@ import {
   EnvelopeKmsProvider,
   TenantProvisioner,
   TenantScopedS3Vault,
-  hashPassword,
-  mintInviteToken,
   type SecurityAuditRecord,
   type SupportAccessGrant
 } from "@cashcall/security-vault";
@@ -20,26 +18,6 @@ import {
   InteractiveWhatsAppEngine
 } from "@cashcall/integrations";
 import { parseDollarsToMillicents } from "@cashcall/domain-money";
-
-export interface RuntimeUser {
-  id: string;
-  email: string;
-  fullName: string;
-  passwordHash: string;
-  role: "OWNER" | "GM" | "CHEF" | "CPA_ADVISOR";
-  tenantId: string;
-  tenantSlug: string;
-  mfaRequired: boolean;
-  totpDemoCode: string;
-}
-
-export interface RuntimeInvite {
-  tokenSha256: string;
-  email: string;
-  tenantSlug: string;
-  intendedRole: "OWNER" | "GM" | "CHEF" | "CPA_ADVISOR";
-  consumedAt?: number;
-}
 
 class CashCallServerRuntime {
   readonly connManager = new TenantConnectionManager();
@@ -62,35 +40,11 @@ class CashCallServerRuntime {
     minWeeklyImpactUsd: "25.00"
   };
   readonly auditLog: SecurityAuditRecord[] = [];
-  readonly usersByEmail = new Map<string, RuntimeUser>();
-  readonly invitesBySha256 = new Map<string, RuntimeInvite>();
   readonly supportGrants = new Map<string, SupportAccessGrant>();
-  readonly seededInviteRawToken: string;
 
   constructor() {
-    // Seed hardened demo owner account (strong password + MFA required, fixing AUD-003 & AUD-015)
-    const demoOwner: RuntimeUser = {
-      id: "usr_hbk_owner_01",
-      email: "owner@hbk.cashcall.io",
-      fullName: "HBK Managing Partner",
-      passwordHash: hashPassword("CashCall-Hbk-2026!#Vault"),
-      role: "OWNER",
-      tenantId: "tnt_hbk",
-      tenantSlug: "hbk",
-      mfaRequired: true,
-      totpDemoCode: "482910"
-    };
-    this.usersByEmail.set(demoOwner.email, demoOwner);
-
-    // Seed one valid 256-bit CSPRNG invite token for verification (AUD-004, AUD-005)
-    const invite = mintInviteToken();
-    this.seededInviteRawToken = invite.rawToken;
-    this.invitesBySha256.set(invite.tokenSha256, {
-      tokenSha256: invite.tokenSha256,
-      email: "new.operator@southfork.example.com",
-      tenantSlug: "southfork",
-      intendedRole: "OWNER"
-    });
+    // Accounts are NOT seeded here. Users, memberships, MFA factors and sessions live in the
+    // control-plane database (see lib/server-auth.ts and /api/auth/*).
 
     // Seed active 7:00 AM WhatsApp morning brief session for HBK Atlanta
     this.whatsapp.registerMorningBriefSession({
@@ -99,7 +53,7 @@ class CashCallServerRuntime {
         restaurantName: "HBK Atlanta",
         vendorName: "Sysco Allentown",
         vendorRepEmail: "rep@sysco.example.com",
-        ownerEmail: "owner@hbk.cashcall.io",
+        ownerEmail: "owner@example.com",
         invoiceNumber: "SYS-44219",
         itemDescription: "Fresh Tomato 1 Layer 5x6",
         currentUnitCostMillicents: parseDollarsToMillicents("43.95"),
