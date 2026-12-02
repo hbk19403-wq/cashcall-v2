@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { hashPassword } from "@cashcall/security-vault";
-import { buildOtpAuthUri, generateTotpSecret } from "../../../../lib/auth-core";
+import { buildOtpAuthUri, generateTotpSecret, isEmailAllowlistedForAdmin } from "../../../../lib/auth-core";
 import {
   clientIp,
   encryptTotpSecret,
@@ -66,13 +66,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const email = parsed.data.email.trim().toLowerCase();
+    const isSuperAdmin = isEmailAllowlistedForAdmin(email, process.env["ADMIN_EMAIL_ALLOWLIST"]);
     const userId = newId("usr");
     const totpSecret = generateTotpSecret();
     const sealed = encryptTotpSecret(totpSecret, secret);
 
     await sql`
-      INSERT INTO users (id, email, password_hash, full_name, mfa_required)
-      VALUES (${userId}, ${email}, ${passwordHash}, ${parsed.data.fullName.trim()}, TRUE)
+      INSERT INTO users (id, email, password_hash, full_name, is_super_admin, mfa_required)
+      VALUES (${userId}, ${email}, ${passwordHash}, ${parsed.data.fullName.trim()}, ${isSuperAdmin}, TRUE)
     `;
     await sql`
       INSERT INTO tenant_memberships (id, tenant_id, user_id, role, status)

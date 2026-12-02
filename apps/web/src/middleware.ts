@@ -3,6 +3,7 @@ import {
   IDENTITY_HEADERS,
   SESSION_COOKIE,
   classifyPath,
+  isEmailAllowlistedForAdmin,
   isSecretUsable,
   verifySession
 } from "./lib/auth-core";
@@ -59,9 +60,14 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const access = classifyPath(req.nextUrl.pathname);
   const secret = process.env.SESSION_SECRET;
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
+  const needsAuth =
+    access === "protected-api" ||
+    access === "protected-page" ||
+    access === "admin-api" ||
+    access === "admin-page";
 
-  if ((access === "protected-api" || access === "protected-page") && !session) {
-    if (access === "protected-api") {
+  if (needsAuth && !session) {
+    if (access === "protected-api" || access === "admin-api") {
       const configured = isSecretUsable(secret);
       const res = NextResponse.json(
         configured
@@ -77,6 +83,22 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return applySecurityHeaders(NextResponse.redirect(login, 307));
   }
 
+  // Layer 1 Super-Admin Gate: block non-admins before admin UI bundle or admin API handlers execute
+  if (access === "admin-api" || access === "admin-page") {
+    const allowlisted = isEmailAllowlistedForAdmin(session?.email, process.env.ADMIN_EMAIL_ALLOWLIST);
+    if (!session?.isSuperAdmin || !allowlisted) {
+      if (access === "admin-api") {
+        const res = NextResponse.json(
+          { error: "SUPER_ADMIN_REQUIRED", message: "Super-admin authorization required" },
+          { status: 403 }
+        );
+        res.headers.set("Cache-Control", "no-store");
+        return applySecurityHeaders(res);
+      }
+      return applySecurityHeaders(NextResponse.redirect(new URL("/dashboard", req.url), 307));
+    }
+  }
+
   if (session) {
     requestHeaders.set("x-cc-user-id", session.uid);
     requestHeaders.set("x-cc-user-email", session.email);
@@ -88,7 +110,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   }
 
   const res = NextResponse.next({ request: { headers: requestHeaders } });
-  if (access === "protected-api" || access === "protected-page") {
+  if (needsAuth) {
     // Signed-in pages and data must never sit in a shared cache.
     res.headers.set("Cache-Control", "no-store");
   }

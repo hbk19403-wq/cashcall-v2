@@ -5,6 +5,7 @@ import { verifyPassword } from "@cashcall/security-vault";
 import {
   SESSION_TTL_SECONDS,
   buildSessionCookie,
+  isEmailAllowlistedForAdmin,
   signSession,
   verifyTotp,
   type SessionRole
@@ -65,9 +66,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const users = (await sql`
-      SELECT id, email, password_hash, mfa_required
+      SELECT id, email, password_hash, mfa_required, is_super_admin
       FROM users WHERE lower(email) = ${email} AND status = 'ACTIVE' LIMIT 1
-    `) as Array<{ id: string; email: string; password_hash: string; mfa_required: boolean }>;
+    `) as Array<{ id: string; email: string; password_hash: string; mfa_required: boolean; is_super_admin: boolean }>;
     const user = users[0];
     const passwordOk = verifyPassword(parsed.data.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !passwordOk) {
@@ -87,9 +88,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return deny(403, "NO_ACTIVE_TENANT", "This account is not an active member of any restaurant group");
     }
 
-    // Second factor: always for owners, and for anyone flagged mfa_required.
+    // Second factor: always for owners, super-admins, and anyone flagged mfa_required.
     let mfaVerified = false;
-    if (user.mfa_required || membership.role === "OWNER") {
+    if (user.mfa_required || user.is_super_admin || membership.role === "OWNER") {
       const factors = (await sql`
         SELECT id, encode(encrypted_secret, 'hex') AS ct, encode(secret_iv, 'hex') AS iv,
                encode(secret_auth_tag, 'hex') AS tag,
@@ -122,6 +123,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               ${sha256Hex(sid)}, ${mfaVerified}, ${ip}::inet, ${(req.headers.get("user-agent") ?? "").slice(0, 400)},
               to_timestamp(${exp}))
     `;
+    const grantSuperAdmin =
+      user.is_super_admin === true &&
+      mfaVerified === true &&
+      isEmailAllowlistedForAdmin(user.email, process.env["ADMIN_EMAIL_ALLOWLIST"]);
+
     const token = await signSession(
       {
         sid,
@@ -131,13 +137,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         tenantId: membership.tenant_id,
         tenantSlug: membership.slug,
         locations: membership.allowed_location_ids ?? [],
+        ...(grantSuperAdmin ? { isSuperAdmin: true } : {}),
         exp
       },
       secret
     );
-    await writeAuditEvent(sql, { eventType: "LOGIN_SUCCEEDED", severity: "INFO", tenantId: membership.tenant_id, actorUserId: user.id, ip, metadata: { email } });
+    await writeAuditEvent(sql, { eventType: "LOGIN_SUCCEEDED", severity: "INFO", tenantId: membership.tenant_id, actorUserId: user.id, ip, metadata: { email, isSuperAdmin: grantSuperAdmin } });
 
-    const res = NextResponse.json({ authenticated: true, tenantSlug: membership.slug, role: membership.role });
+    const res = NextResponse.json({ authenticated: true, tenantSlug: membership.slug, role: membership.role, isSuperAdmin: grantSuperAdmin });
     res.headers.set("Set-Cookie", buildSessionCookie(token));
     res.headers.set("Cache-Control", "no-store");
     return res;

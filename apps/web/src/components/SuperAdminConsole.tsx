@@ -1,0 +1,803 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+
+type AdminTab = "overview" | "subscriptions" | "telemetry" | "invites" | "users" | "health";
+
+interface OverviewData {
+  readonly admin: { email: string; uid: string };
+  readonly boundaryNotice: string;
+  readonly kpis: {
+    saasMrrUsd: number;
+    blendedMrrUsd: number;
+    saasArrUsd: number;
+    blendedArrUsd: number;
+    estGpoMonthlyUsd: number;
+    estEmbeddedApMonthlyUsd: number;
+    totalTenants: number;
+    payingLocations: number;
+    trialLocations: number;
+    pastDueLocations: number;
+    churnedLocations: number;
+    targetNrrPct: number;
+    infraCostPerStoreUsd: number;
+    totalOcrProcessed: number;
+    totalEdiProcessed: number;
+    totalWhatsappSent: number;
+    inviteFunnel: { total_invites: number; consumed_invites: number; open_invites: number };
+  };
+  readonly usage: Array<{
+    tenant_id: string;
+    display_name: string;
+    slug: string;
+    usage_month: string;
+    ocr_invoices_processed: number;
+    edi_invoices_processed: number;
+    llm_tokens_cost_millicents: string;
+    whatsapp_messages_sent: number;
+  }>;
+  readonly systemHealth: Record<string, unknown>;
+  readonly migrations: Array<{
+    id: string;
+    target_schema_version: number;
+    ring: number;
+    tenant_id: string;
+    status: string;
+    invariant_check_passed: boolean | null;
+    started_at: string;
+  }>;
+  readonly auditLogs: Array<{
+    id: string;
+    event_type: string;
+    severity: string;
+    tenant_id: string | null;
+    actor_email: string | null;
+    ip_address: string | null;
+    metadata_json: Record<string, unknown>;
+    created_at: string;
+  }>;
+}
+
+interface SubscriptionRow {
+  readonly tenant_id: string;
+  readonly slug: string;
+  readonly display_name: string;
+  readonly tenant_status: string;
+  readonly owner_email: string | null;
+  readonly plan_code: string | null;
+  readonly licensed_locations: number | null;
+  readonly stripe_customer_id: string | null;
+  readonly stripe_subscription_id: string | null;
+  readonly trial_ends_at: string | null;
+  readonly current_period_end: string | null;
+  readonly cancel_at_period_end: boolean | null;
+  readonly monthlyRevenueUsd: number;
+  readonly estimatedLtvUsd: number;
+}
+
+interface InviteRow {
+  readonly id: string;
+  readonly email: string;
+  readonly intended_role: string;
+  readonly tenant_name: string | null;
+  readonly funnelStatus: string;
+  readonly expires_at: string;
+  readonly consumed_at: string | null;
+  readonly created_by_email: string | null;
+}
+
+interface UserRow {
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly is_super_admin: boolean;
+  readonly mfa_required: boolean;
+  readonly status: string;
+  readonly active_sessions: number;
+  readonly memberships: Array<{ tenantName: string; role: string; status: string }>;
+}
+
+function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | boolean | null | undefined>>): void {
+  const escape = (v: string | number | boolean | null | undefined) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const PAGE_SIZE = 10;
+
+export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [subs, setSubs] = useState<SubscriptionRow[]>([]);
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Search, Filter & Pagination
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+
+  // Invite Form State (single or bulk comma/newline-separated)
+  const [inviteEmails, setInviteEmails] = useState("");
+  const [inviteRole, setInviteRole] = useState("OWNER");
+  const [inviteHours, setInviteHours] = useState(72);
+  const [mintedLinks, setMintedLinks] = useState<Array<{ email: string; magicLink: string }>>([]);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [ovRes, subRes, invRes, usrRes] = await Promise.all([
+        fetch("/api/admin/overview", { cache: "no-store" }),
+        fetch("/api/admin/subscriptions", { cache: "no-store" }),
+        fetch("/api/admin/invites", { cache: "no-store" }),
+        fetch("/api/admin/users", { cache: "no-store" })
+      ]);
+      if (ovRes.ok) setOverview((await ovRes.json()) as OverviewData);
+      if (subRes.ok) setSubs(((await subRes.json()) as { subscriptions: SubscriptionRow[] }).subscriptions);
+      if (invRes.ok) setInvites(((await invRes.json()) as { invites: InviteRow[] }).invites);
+      if (usrRes.ok) setUsers(((await usrRes.json()) as { users: UserRow[] }).users);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tab, search, statusFilter]);
+
+  const q = search.trim().toLowerCase();
+
+  const filteredSubs = useMemo(() => {
+    return subs.filter((s) => {
+      const matchQ =
+        !q ||
+        s.display_name.toLowerCase().includes(q) ||
+        s.slug.toLowerCase().includes(q) ||
+        (s.owner_email ?? "").toLowerCase().includes(q);
+      const matchS = statusFilter === "ALL" || s.tenant_status === statusFilter;
+      return matchQ && matchS;
+    });
+  }, [subs, q, statusFilter]);
+
+  const filteredInvites = useMemo(() => {
+    return invites.filter((i) => {
+      const matchQ = !q || i.email.toLowerCase().includes(q) || i.intended_role.toLowerCase().includes(q);
+      const matchS = statusFilter === "ALL" || i.funnelStatus === statusFilter;
+      return matchQ && matchS;
+    });
+  }, [invites, q, statusFilter]);
+
+  const filteredUsers = useMemo(() => {
+    return users.filter((u) => {
+      const matchQ =
+        !q ||
+        u.email.toLowerCase().includes(q) ||
+        u.full_name.toLowerCase().includes(q) ||
+        u.memberships.some((m) => m.tenantName.toLowerCase().includes(q));
+      const matchS = statusFilter === "ALL" || u.status === statusFilter;
+      return matchQ && matchS;
+    });
+  }, [users, q, statusFilter]);
+
+  const handleSubAction = async (
+    tenantId: string,
+    action: "EXTEND_TRIAL" | "SWITCH_PLAN" | "APPLY_COMP_MONTH" | "TOGGLE_CANCEL",
+    extra: Record<string, unknown>
+  ) => {
+    const res = await fetch("/api/admin/subscriptions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenantId, action, reason: `Admin action by ${adminEmail}`, ...extra })
+    });
+    if (res.ok) {
+      setNotice(`Audit-logged ${action} applied to ${tenantId}.`);
+      await loadAll();
+    } else {
+      setNotice(`Action ${action} rejected (${res.status}).`);
+    }
+  };
+
+  const handleMintInvites = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const emails = inviteEmails
+      .split(/[\n,;]+/)
+      .map((x) => x.trim())
+      .filter((x) => x.includes("@"));
+    if (emails.length === 0) {
+      setNotice("Enter at least one valid email address.");
+      return;
+    }
+    const res = await fetch("/api/admin/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emails, intendedRole: inviteRole, expiresHours: inviteHours })
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { created: Array<{ email: string; magicLink: string }> };
+      setMintedLinks(data.created);
+      setInviteEmails("");
+      setNotice(`Minted ${data.created.length} single-use 256-bit invite link(s). Copy now — shown once.`);
+      await loadAll();
+    } else {
+      setNotice(`Invite creation failed (${res.status}).`);
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    const res = await fetch("/api/admin/invites", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inviteId })
+    });
+    if (res.ok) {
+      setNotice(`Invite ${inviteId} revoked and audit-logged.`);
+      await loadAll();
+    }
+  };
+
+  const handleUserAction = async (
+    userId: string,
+    action: "SUSPEND" | "REACTIVATE" | "REVOKE_SESSIONS" | "RESET_MFA"
+  ) => {
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, action, reason: `Super-admin security action by ${adminEmail}` })
+    });
+    if (res.ok) {
+      setNotice(`Executed ${action} on user ${userId} (audit-logged).`);
+      await loadAll();
+    } else {
+      setNotice(`User action failed (${res.status}).`);
+    }
+  };
+
+  const pagedSubs = filteredSubs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagedInvites = filteredInvites.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagedUsers = filteredUsers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+        <div>
+          <span className="cc-badge cc-badge-ok">SUPER-ADMIN CONTROL PLANE · MFA VERIFIED</span>
+          <h1 style={{ margin: "6px 0 4px 0", fontSize: 26 }}>CashCall Platform Operations (/admin)</h1>
+          <p style={{ margin: 0, color: "#94a3b8", fontSize: 13 }}>
+            Signed in as <strong>{adminEmail}</strong> · Strictly Control Plane metadata, billing &amp; aggregate telemetry (zero customer P&amp;L or invoice line items).
+          </p>
+        </div>
+        <button type="button" className="cc-btn-primary" onClick={() => void loadAll()}>
+          ↻ Refresh Telemetry
+        </button>
+      </div>
+
+      {notice && (
+        <div className="cc-card" style={{ borderColor: "#10b981", background: "#064e3b", color: "#ecfdf5", padding: "12px 16px" }}>
+          {notice}
+        </div>
+      )}
+
+      {/* 6 Module Tabs */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+        {(
+          [
+            ["overview", "1. Executive Revenue"],
+            ["subscriptions", "2. Subscriptions & Billing"],
+            ["telemetry", "3. Usage & FinTech Telemetry"],
+            ["invites", "4. Invites & Beta Funnel"],
+            ["users", "5. Users & Orgs"],
+            ["health", "6. System Health & Audit Logs"]
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setTab(id);
+              setStatusFilter("ALL");
+              setSearch("");
+            }}
+            className={tab === id ? "cc-btn-primary" : "cc-btn-print"}
+            style={{ fontSize: 13 }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {loading && !overview ? (
+        <div className="cc-card">Loading live Neon Control Plane telemetry...</div>
+      ) : null}
+
+      {/* MODULE 1: EXECUTIVE OVERVIEW & REVENUE COMMAND */}
+      {tab === "overview" && overview && (
+        <>
+          <div className="cc-grid">
+            <div className="cc-card">
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>SaaS MRR / ARR</div>
+              <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399" }}>
+                ${overview.kpis.saasMrrUsd.toLocaleString()}/mo
+              </div>
+              <small style={{ color: "#94a3b8" }}>${overview.kpis.saasArrUsd.toLocaleString()} annualized</small>
+            </div>
+            <div className="cc-card">
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>Blended MRR (SaaS + GPO + AP)</div>
+              <div style={{ fontSize: 26, fontWeight: 800, color: "#6ee7b7" }}>
+                ${overview.kpis.blendedMrrUsd.toLocaleString()}/mo
+              </div>
+              <small style={{ color: "#94a3b8" }}>
+                GPO ${overview.kpis.estGpoMonthlyUsd}/mo · AP ${overview.kpis.estEmbeddedApMonthlyUsd}/mo
+              </small>
+            </div>
+            <div className="cc-card">
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>Paying vs. Trial / Churned Locations</div>
+              <div style={{ fontSize: 26, fontWeight: 800 }}>
+                {overview.kpis.payingLocations} <span style={{ fontSize: 14, color: "#94a3b8" }}>paying</span>
+              </div>
+              <small style={{ color: "#94a3b8" }}>
+                {overview.kpis.trialLocations} trial · {overview.kpis.pastDueLocations} past_due · {overview.kpis.churnedLocations} churned
+              </small>
+            </div>
+            <div className="cc-card">
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>Target NRR &amp; Cloud Unit Cost</div>
+              <div style={{ fontSize: 26, fontWeight: 800 }}>{overview.kpis.targetNrrPct}% NRR</div>
+              <small style={{ color: "#94a3b8" }}>
+                ~${overview.kpis.infraCostPerStoreUsd}/store/mo isolated silo infra
+              </small>
+            </div>
+          </div>
+
+          <div className="cc-card">
+            <h3 style={{ marginTop: 0 }}>Platform Funnel &amp; Monthly Processing Volume</h3>
+            <div className="cc-grid" style={{ marginBottom: 0 }}>
+              <div>
+                <strong>{overview.kpis.totalTenants}</strong>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>Provisioned Tenant Silos</div>
+              </div>
+              <div>
+                <strong>{overview.kpis.inviteFunnel.consumed_invites} / {overview.kpis.inviteFunnel.total_invites}</strong>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>Invites Converted ({overview.kpis.inviteFunnel.open_invites} open)</div>
+              </div>
+              <div>
+                <strong>{overview.kpis.totalOcrProcessed + overview.kpis.totalEdiProcessed}</strong>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                  Invoices Metered ({overview.kpis.totalOcrProcessed} OCR · {overview.kpis.totalEdiProcessed} $0 EDI)
+                </div>
+              </div>
+              <div>
+                <strong>{overview.kpis.totalWhatsappSent}</strong>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>6:00 AM Briefs Delivered</div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* MODULE 2: SUBSCRIPTIONS & BILLING MANAGEMENT */}
+      {tab === "subscriptions" && (
+        <div className="cc-card">
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "space-between", marginBottom: 14 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input
+                className="cc-input"
+                style={{ width: 240 }}
+                placeholder="Search org, slug, or owner email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select className="cc-select" style={{ width: 160 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="TRIAL">TRIAL</option>
+                <option value="PAST_DUE">PAST_DUE</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              className="cc-btn-print"
+              onClick={() =>
+                downloadCsv(
+                  "cashcall-subscriptions.csv",
+                  ["Tenant ID", "Org", "Owner Email", "Plan", "Locations", "Status", "Monthly USD", "Est LTV USD", "Stripe Customer"],
+                  filteredSubs.map((s) => [
+                    s.tenant_id, s.display_name, s.owner_email, s.plan_code, s.licensed_locations, s.tenant_status, s.monthlyRevenueUsd, s.estimatedLtvUsd, s.stripe_customer_id
+                  ])
+                )
+              }
+            >
+              Export CSV
+            </button>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table className="cc-table">
+              <thead>
+                <tr>
+                  <th>Organization</th>
+                  <th>Owner</th>
+                  <th>Plan / Locs</th>
+                  <th>Status</th>
+                  <th>MRR / LTV</th>
+                  <th>Stripe IDs</th>
+                  <th>Audited Admin Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedSubs.map((s) => (
+                  <tr key={s.tenant_id}>
+                    <td>
+                      <strong>{s.display_name}</strong>
+                      <div style={{ fontSize: 11, color: "#94a3b8" }}>{s.slug}</div>
+                    </td>
+                    <td>{s.owner_email ?? "—"}</td>
+                    <td>
+                      <code>{s.plan_code ?? "UNSET"}</code> ({s.licensed_locations ?? 1} loc)
+                    </td>
+                    <td>
+                      <span className={s.tenant_status === "ACTIVE" ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
+                        {s.tenant_status}
+                      </span>
+                    </td>
+                    <td>
+                      ${s.monthlyRevenueUsd}/mo · <small>${s.estimatedLtvUsd} LTV</small>
+                    </td>
+                    <td style={{ fontSize: 11 }}>
+                      {s.stripe_customer_id ?? "—"}
+                      <br />
+                      {s.stripe_subscription_id ?? ""}
+                    </td>
+                    <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="cc-btn-print"
+                        style={{ fontSize: 11, padding: "4px 8px" }}
+                        onClick={() => void handleSubAction(s.tenant_id, "EXTEND_TRIAL", { addDays: 14 })}
+                      >
+                        +14d Trial
+                      </button>
+                      <button
+                        type="button"
+                        className="cc-btn-print"
+                        style={{ fontSize: 11, padding: "4px 8px" }}
+                        onClick={() => void handleSubAction(s.tenant_id, "APPLY_COMP_MONTH", { months: 1 })}
+                      >
+                        +1 Comp Mo
+                      </button>
+                      <button
+                        type="button"
+                        className="cc-btn-primary"
+                        style={{ fontSize: 11, padding: "4px 8px" }}
+                        onClick={() => void handleSubAction(s.tenant_id, "SWITCH_PLAN", { planCode: "PRO_219_ANNUAL" })}
+                      >
+                        Set Pro $219
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "center", fontSize: 12 }}>
+            <button type="button" className="cc-btn-print" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Prev</button>
+            <span>Page {page} of {Math.max(1, Math.ceil(filteredSubs.length / PAGE_SIZE))} ({filteredSubs.length} orgs)</span>
+            <button type="button" className="cc-btn-print" disabled={page * PAGE_SIZE >= filteredSubs.length} onClick={() => setPage((p) => p + 1)}>Next</button>
+          </div>
+        </div>
+      )}
+
+      {/* MODULE 3: PLATFORM USAGE & FINTECH TELEMETRY */}
+      {tab === "telemetry" && overview && (
+        <div className="cc-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h3 style={{ margin: 0 }}>Per-Tenant Usage, OCR &amp; 6:00 AM Brief Telemetry (Metadata Only)</h3>
+            <button
+              type="button"
+              className="cc-btn-print"
+              onClick={() =>
+                downloadCsv(
+                  "cashcall-usage-telemetry.csv",
+                  ["Tenant", "Month", "OCR Invoices", "EDI Invoices", "WhatsApp Briefs Sent"],
+                  overview.usage.map((u) => [u.display_name, u.usage_month, u.ocr_invoices_processed, u.edi_invoices_processed, u.whatsapp_messages_sent])
+                )
+              }
+            >
+              Export CSV
+            </button>
+          </div>
+          {overview.usage.length === 0 ? (
+            <p style={{ color: "#94a3b8" }}>No monthly usage rollups recorded yet. Usage populates automatically as invoices and morning briefs process.</p>
+          ) : (
+            <table className="cc-table">
+              <thead>
+                <tr>
+                  <th>Restaurant Group</th>
+                  <th>Usage Month</th>
+                  <th>OCR Invoices</th>
+                  <th>$0 EDI Invoices</th>
+                  <th>6:00 AM Briefs Sent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.usage.map((u) => (
+                  <tr key={`${u.tenant_id}-${u.usage_month}`}>
+                    <td><strong>{u.display_name}</strong> ({u.slug})</td>
+                    <td>{u.usage_month}</td>
+                    <td>{u.ocr_invoices_processed}</td>
+                    <td>{u.edi_invoices_processed}</td>
+                    <td>{u.whatsapp_messages_sent}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {/* MODULE 4: INVITES, BETA ACCESS & ONBOARDING PIPELINE */}
+      {tab === "invites" && (
+        <>
+          <form className="cc-card" onSubmit={(e) => void handleMintInvites(e)}>
+            <h3 style={{ marginTop: 0 }}>Mint Single or Bulk 256-Bit Beta / Operator Invites</h3>
+            <p style={{ fontSize: 13, color: "#94a3b8", marginTop: 0 }}>
+              Generates single-use 256-bit CSPRNG invite links (only SHA-256 hash stored in Postgres). Paste one or multiple emails separated by commas or newlines.
+            </p>
+            <div className="cc-grid" style={{ marginBottom: 12 }}>
+              <textarea
+                className="cc-input"
+                rows={3}
+                placeholder="owner1@restaurant.com, cpa@hospitalityfirm.com"
+                value={inviteEmails}
+                onChange={(e) => setInviteEmails(e.target.value)}
+              />
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <select className="cc-select" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
+                  <option value="OWNER">OWNER</option>
+                  <option value="CPA_ADVISOR">CPA_ADVISOR</option>
+                  <option value="MULTI_UNIT_DIRECTOR">MULTI_UNIT_DIRECTOR</option>
+                  <option value="GM">GM</option>
+                  <option value="CHEF">CHEF</option>
+                </select>
+                <input
+                  className="cc-input"
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={inviteHours}
+                  onChange={(e) => setInviteHours(Number(e.target.value))}
+                  placeholder="Expiry (hours)"
+                />
+                <button type="submit" className="cc-btn-primary">
+                  Mint Secure Invite Link(s)
+                </button>
+              </div>
+            </div>
+
+            {mintedLinks.length > 0 && (
+              <div style={{ background: "#064e3b", padding: 12, borderRadius: 8, marginTop: 10 }}>
+                <strong>One-Time Magic Invite Links (Copy Now):</strong>
+                {mintedLinks.map((m) => (
+                  <div key={m.email} style={{ marginTop: 6, fontSize: 12, wordBreak: "break-all" }}>
+                    <strong>{m.email}:</strong> <code>{m.magicLink}</code>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+
+          <div className="cc-card">
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input className="cc-input" style={{ width: 220 }} placeholder="Search invite email..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select className="cc-select" style={{ width: 170 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                  <option value="ALL">All Funnel States</option>
+                  <option value="INVITED">INVITED</option>
+                  <option value="SIGNED_UP">SIGNED_UP</option>
+                  <option value="EXPIRED_OR_REVOKED">EXPIRED_OR_REVOKED</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                className="cc-btn-print"
+                onClick={() =>
+                  downloadCsv(
+                    "cashcall-invites.csv",
+                    ["ID", "Email", "Role", "Status", "Expires At", "Consumed At"],
+                    filteredInvites.map((i) => [i.id, i.email, i.intended_role, i.funnelStatus, i.expires_at, i.consumed_at])
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            </div>
+
+            <table className="cc-table">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Funnel Status</th>
+                  <th>Expires</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedInvites.map((i) => (
+                  <tr key={i.id}>
+                    <td><strong>{i.email}</strong></td>
+                    <td><code>{i.intended_role}</code></td>
+                    <td>
+                      <span className={i.funnelStatus === "SIGNED_UP" ? "cc-badge cc-badge-ok" : i.funnelStatus === "INVITED" ? "cc-badge cc-badge-warn" : "cc-badge cc-badge-err"}>
+                        {i.funnelStatus}
+                      </span>
+                    </td>
+                    <td style={{ fontSize: 12 }}>{new Date(i.expires_at).toLocaleString()}</td>
+                    <td>
+                      {i.funnelStatus === "INVITED" ? (
+                        <button type="button" className="cc-btn-print" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => void handleRevokeInvite(i.id)}>
+                          Revoke
+                        </button>
+                      ) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {/* MODULE 5: USER, ORG & SEAT DIRECTORY */}
+      {tab === "users" && (
+        <div className="cc-card">
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+            <input className="cc-input" style={{ width: 260 }} placeholder="Search user email, name, or restaurant..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <button
+              type="button"
+              className="cc-btn-print"
+              onClick={() =>
+                downloadCsv(
+                  "cashcall-users.csv",
+                  ["User ID", "Email", "Full Name", "Status", "SuperAdmin", "Active Sessions"],
+                  filteredUsers.map((u) => [u.id, u.email, u.full_name, u.status, u.is_super_admin, u.active_sessions])
+                )
+              }
+            >
+              Export CSV
+            </button>
+          </div>
+          <table className="cc-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Memberships</th>
+                <th>Status / Sessions</th>
+                <th>Security Actions (Audit-Logged)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pagedUsers.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <strong>{u.full_name}</strong> {u.is_super_admin && <span className="cc-badge cc-badge-ok">SUPER-ADMIN</span>}
+                    <div style={{ fontSize: 12, color: "#94a3b8" }}>{u.email}</div>
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    {u.memberships.map((m) => `${m.tenantName} (${m.role})`).join(", ") || "—"}
+                  </td>
+                  <td>
+                    <span className={u.status === "ACTIVE" ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-err"}>{u.status}</span>
+                    <div style={{ fontSize: 11, color: "#94a3b8" }}>{u.active_sessions} active session(s)</div>
+                  </td>
+                  <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {u.status === "ACTIVE" ? (
+                      <button type="button" className="cc-btn-print" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => void handleUserAction(u.id, "SUSPEND")}>
+                        Suspend
+                      </button>
+                    ) : (
+                      <button type="button" className="cc-btn-primary" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => void handleUserAction(u.id, "REACTIVATE")}>
+                        Reactivate
+                      </button>
+                    )}
+                    <button type="button" className="cc-btn-print" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => void handleUserAction(u.id, "REVOKE_SESSIONS")}>
+                      Kill Sessions
+                    </button>
+                    <button type="button" className="cc-btn-print" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => void handleUserAction(u.id, "RESET_MFA")}>
+                      Reset MFA
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* MODULE 6: SYSTEM HEALTH, WEBHOOKS & IMMUTABLE AUDIT LOGS */}
+      {tab === "health" && overview && (
+        <>
+          <div className="cc-card">
+            <h3 style={{ marginTop: 0 }}>Live Cloud Services, HITL Queue &amp; Webhook Health</h3>
+            <div className="cc-grid" style={{ marginBottom: 0 }}>
+              {Object.entries(overview.systemHealth).map(([k, v]) => (
+                <div key={k} style={{ background: "#0f172a", padding: 12, borderRadius: 8, border: "1px solid #1f2937" }}>
+                  <div style={{ fontSize: 11, color: "#94a3b8" }}>{k}</div>
+                  <div style={{ fontWeight: 800, marginTop: 4, color: v === true || v === "CONNECTED" ? "#34d399" : "#f8fafc" }}>
+                    {String(v)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="cc-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Immutable Control Plane Security &amp; Admin Audit Logs</h3>
+              <button
+                type="button"
+                className="cc-btn-print"
+                onClick={() =>
+                  downloadCsv(
+                    "cashcall-audit-logs.csv",
+                    ["Event ID", "Time", "Severity", "Event Type", "Actor Email", "IP", "Metadata"],
+                    overview.auditLogs.map((a) => [a.id, a.created_at, a.severity, a.event_type, a.actor_email, a.ip_address, JSON.stringify(a.metadata_json)])
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table className="cc-table">
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Severity</th>
+                    <th>Event Type</th>
+                    <th>Actor / IP</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overview.auditLogs.map((a) => (
+                    <tr key={a.id}>
+                      <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>{new Date(a.created_at).toLocaleString()}</td>
+                      <td>
+                        <span className={a.severity === "CRITICAL" ? "cc-badge cc-badge-err" : a.severity === "WARN" ? "cc-badge cc-badge-warn" : "cc-badge cc-badge-ok"}>
+                          {a.severity}
+                        </span>
+                      </td>
+                      <td><code>{a.event_type}</code></td>
+                      <td style={{ fontSize: 12 }}>
+                        {a.actor_email ?? "system"}
+                        <div style={{ color: "#94a3b8" }}>{a.ip_address ?? "—"}</div>
+                      </td>
+                      <td style={{ fontSize: 11, maxWidth: 320, wordBreak: "break-word" }}>
+                        <code>{JSON.stringify(a.metadata_json)}</code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

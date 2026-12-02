@@ -28,8 +28,25 @@ export interface SessionClaims {
   readonly tenantSlug: string;
   /** Location ids this member may see. Empty means "all locations of the tenant" for tenant-wide roles. */
   readonly locations: readonly string[];
+  /** True only when user.is_super_admin = true AND email is in ADMIN_EMAIL_ALLOWLIST AND MFA verified. */
+  readonly isSuperAdmin?: boolean;
   /** Expiry, epoch seconds. */
   readonly exp: number;
+}
+
+/** Parses comma-separated ADMIN_EMAIL_ALLOWLIST and checks exact lowercase email membership. */
+export function isEmailAllowlistedForAdmin(
+  email: string | null | undefined,
+  allowlistCsv: string | null | undefined
+): boolean {
+  if (!email || !allowlistCsv) return false;
+  const target = email.trim().toLowerCase();
+  if (!target.includes("@")) return false;
+  const allowed = allowlistCsv
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.length > 3 && e.includes("@"));
+  return allowed.includes(target);
 }
 
 // ── encoding helpers ──────────────────────────────────────────────────────────
@@ -138,7 +155,18 @@ export async function verifySession(
     return null;
   }
   if (exp * 1000 <= nowMs) return null;
-  return { sid, uid, email, role: role as SessionRole, tenantId, tenantSlug, locations, exp };
+  const isSuperAdmin = c["isSuperAdmin"] === true;
+  return {
+    sid,
+    uid,
+    email,
+    role: role as SessionRole,
+    tenantId,
+    tenantSlug,
+    locations,
+    ...(isSuperAdmin ? { isSuperAdmin: true } : {}),
+    exp
+  };
 }
 
 export function buildSessionCookie(token: string, maxAgeSeconds: number = SESSION_TTL_SECONDS): string {
@@ -266,7 +294,13 @@ const WEBHOOK_API: readonly string[] = [
 
 const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
 
-export type AccessClass = "public" | "webhook" | "protected-page" | "protected-api";
+export type AccessClass =
+  | "public"
+  | "webhook"
+  | "protected-page"
+  | "protected-api"
+  | "admin-page"
+  | "admin-api";
 
 /**
  * Classifies a request path. Default is protected: a new page or route is private until it is
@@ -278,15 +312,24 @@ export function classifyPath(rawPathname: string): AccessClass {
   try { p = decodeURIComponent(rawPathname); } catch { /* keep raw: it will not match a public entry */ }
   const lower = p.toLowerCase();
   const isApi = lower === "/api" || lower.startsWith("/api/") || lower.startsWith("//api") || lower.includes("/api/");
+  const isAdminApi = lower === "/api/admin" || lower.startsWith("/api/admin/") || lower.includes("/api/admin");
+  const isAdminPage = lower === "/admin" || lower.startsWith("/admin/") || lower.includes("/admin");
   const hostile = p.includes("..") || p.includes("\\") || p.includes("\0") || p.includes("//") || p.includes("%");
-  if (hostile) return isApi ? "protected-api" : "protected-page";
+  if (hostile) {
+    if (isAdminApi) return "admin-api";
+    if (isApi) return "protected-api";
+    if (isAdminPage) return "admin-page";
+    return "protected-page";
+  }
   if (p.length > 1 && p.endsWith("/")) p = p.slice(0, -1);
 
+  if (isAdminApi) return "admin-api";
   if (p === "/api" || p.startsWith("/api/")) {
     if (WEBHOOK_API.includes(p)) return "webhook";
     if (PUBLIC_API.includes(p)) return "public";
     return "protected-api";
   }
+  if (isAdminPage) return "admin-page";
   if (PUBLIC_PAGES.includes(p)) return "public";
   if (PUBLIC_FILES.test(p)) return "public";
   return isApi ? "protected-api" : "protected-page";
@@ -296,7 +339,8 @@ export function classifyPath(rawPathname: string): AccessClass {
 export function safeNextPath(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.includes("://")) return "/dashboard";
   const path = next.split(/[?#]/)[0] ?? "";
-  if (classifyPath(path) !== "protected-page") return "/dashboard";
+  const cls = classifyPath(path);
+  if (cls !== "protected-page" && cls !== "admin-page") return "/dashboard";
   return next;
 }
 
