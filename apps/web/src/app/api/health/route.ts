@@ -11,17 +11,29 @@ export async function GET(): Promise<NextResponse> {
 
   let neonConnected = false;
   let controlPlaneTables = 0;
+  let hbkTenantSiloTables = 0;
+  let hbkSeededLocations = 0;
 
   if (dbUrl) {
     try {
       const sql = neon(dbUrl);
       const rows = (await sql`
-        SELECT count(*)::int AS table_count
+        SELECT table_schema, count(*)::int AS table_count
         FROM information_schema.tables
-        WHERE table_schema = 'public'
-      `) as Array<{ table_count: number }>;
+        WHERE table_schema IN ('public', 'tenant_hbk')
+        GROUP BY table_schema
+      `) as Array<{ table_schema: string; table_count: number }>;
       neonConnected = true;
-      controlPlaneTables = Number(rows[0]?.table_count ?? 0);
+      for (const r of rows) {
+        if (r.table_schema === "public") controlPlaneTables = Number(r.table_count);
+        if (r.table_schema === "tenant_hbk") hbkTenantSiloTables = Number(r.table_count);
+      }
+      if (hbkTenantSiloTables > 0) {
+        const locRows = (await sql`
+          SELECT count(*)::int AS loc_count FROM tenant_hbk.locations
+        `) as Array<{ loc_count: number }>;
+        hbkSeededLocations = Number(locRows[0]?.loc_count ?? 0);
+      }
     } catch {
       neonConnected = false;
     }
@@ -35,7 +47,12 @@ export async function GET(): Promise<NextResponse> {
       configured: Boolean(dbUrl),
       neonConnected,
       controlPlaneTables,
-      expectedControlPlaneTables: 15
+      expectedControlPlaneTables: 15,
+      hbkTenantSiloTables,
+      expectedTenantSiloTables: 40,
+      totalLiveTables: controlPlaneTables + hbkTenantSiloTables,
+      expectedTotalTables: 55,
+      hbkSeededLocations
     },
     integrations: {
       upstashRedis: Boolean(
