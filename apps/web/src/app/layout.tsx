@@ -4,9 +4,9 @@ import { AppShell } from "../components/AppShell";
 import "./globals.css";
 
 export const metadata = {
-  title: "CashCall v2 — Restaurant Financial & AP Command Center",
+  title: "CashCall — Know Your Exact Restaurant Profit Every Morning at 6:00 AM",
   description:
-    "Know if you made money today — not in 3 weeks. CPA-reconciled daily Prime Cost, deterministic AI invoice auditing, 2-way QuickBooks sync, and 1-tap 7:00 AM WhatsApp credit recovery.",
+    "CashCall tracks your POS sales, payroll, and vendor invoices automatically—catching hidden broadliner price hikes and overtime before they drain your restaurant margin.",
   manifest: "/manifest.json"
 };
 

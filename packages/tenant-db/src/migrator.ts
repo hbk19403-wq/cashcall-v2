@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { assertVerifiedTenantContext, type TenantExecutionContext } from "./connection-manager.js";
 
 export interface SqlQueryable {
@@ -14,7 +15,7 @@ export interface SqlQueryable {
 
 export function loadTenantSiloInitSql(): string {
   const sqlPath = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname),
+    path.dirname(fileURLToPath(import.meta.url)),
     "../sql/0001_tenant_silo_init.sql"
   );
   return fs.readFileSync(sqlPath, "utf8");

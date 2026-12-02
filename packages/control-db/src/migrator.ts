@@ -4,6 +4,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface ControlSqlQueryable {
   query<T = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<{ rows: T[] }>;
@@ -11,7 +12,7 @@ export interface ControlSqlQueryable {
 
 export function loadControlPlaneInitSql(): string {
   const sqlPath = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname),
+    path.dirname(fileURLToPath(import.meta.url)),
     "../sql/0001_control_plane_init.sql"
   );
   return fs.readFileSync(sqlPath, "utf8");
