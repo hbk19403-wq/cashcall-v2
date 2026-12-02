@@ -94,3 +94,18 @@ resource "aws_iam_role" "sts_tenant_broker" {
 }
 
 data "aws_caller_identity" "current" {}
+
+output "aws_kms_master_key_arn" {
+  description = "Paste into Vercel as AWS_KMS_MASTER_KEY_ARN"
+  value       = aws_kms_key.tenant_dek_master.arn
+}
+
+output "aws_s3_vault_bucket" {
+  description = "Paste into Vercel as AWS_S3_VAULT_BUCKET"
+  value       = aws_s3_bucket.vault.bucket
+}
+
+output "aws_sts_tenant_broker_role_arn" {
+  description = "Paste into Vercel as AWS_STS_TENANT_BROKER_ROLE_ARN"
+  value       = aws_iam_role.sts_tenant_broker.arn
+}
