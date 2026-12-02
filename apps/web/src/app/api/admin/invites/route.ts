@@ -109,7 +109,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       minted.push({
         id,
         email,
-        magicLink: `${origin}/signup?token=${plainToken}`,
+        magicLink: `${origin}/invite/${plainToken}`,
         expiresAt
       });
     }

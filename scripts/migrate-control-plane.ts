@@ -172,6 +172,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0001_control_plane_init.sql"
   );
+  const trialSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0002_trial_access_requests.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -179,10 +183,16 @@ async function main(): Promise<void> {
 
   const sql = neon(dbUrl);
 
-  // 1. Apply 15-table Control Plane schema to `public`
+  // 1. Apply 15-table Control Plane schema + 0002 Invite-Only Trial migration to `public`
   const controlStatements = splitPostgresStatements(fs.readFileSync(controlSqlPath, "utf8"));
   for (const stmt of controlStatements) {
     await sql.query(stmt);
+  }
+  if (fs.existsSync(trialSqlPath)) {
+    const trialStatements = splitPostgresStatements(fs.readFileSync(trialSqlPath, "utf8"));
+    for (const stmt of trialStatements) {
+      await sql.query(stmt);
+    }
   }
 
   // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 40 tables, indexes, RLS & triggers

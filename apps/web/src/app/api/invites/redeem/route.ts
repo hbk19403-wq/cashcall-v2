@@ -1,0 +1,335 @@
+import crypto from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { hashPassword } from "@cashcall/security-vault";
+import {
+  SESSION_TTL_SECONDS,
+  buildOtpAuthUri,
+  buildSessionCookie,
+  generateTotpSecret,
+  signSession
+} from "../../../../lib/auth-core";
+import {
+  clientIp,
+  encryptTotpSecret,
+  getControlDb,
+  getSessionSecret,
+  newId,
+  sha256Hex,
+  writeAuditEvent
+} from "../../../../lib/server-auth";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const RedeemSchema = z.object({
+  token: z.string().min(32).max(128),
+  fullName: z.string().trim().min(2).max(120),
+  restaurantName: z.string().trim().min(2).max(140),
+  locationCount: z.coerce.number().int().min(1).max(500).default(1),
+  timezone: z.string().trim().min(3).max(64).default("America/New_York"),
+  password: z.string().min(12).max(1024)
+});
+
+function toSlug(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+  const suffix = crypto.randomBytes(3).toString("hex");
+  const candidate = `${base.length >= 2 ? base : "group"}-${suffix}`;
+  return candidate.replace(/[^a-z0-9-]/g, "");
+}
+
+function deny(status: number, error: string, message: string): NextResponse {
+  const res = NextResponse.json({ error, message }, { status });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+
+/**
+ * GET /api/invites/redeem?token=...
+ * Validates single-use invite token integrity, expiry, and returns pre-populated metadata.
+ */
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  const sql = getControlDb();
+  if (!sql) return deny(503, "SERVICE_UNAVAILABLE", "Invite service temporarily unavailable.");
+  const token = (req.nextUrl.searchParams.get("token") ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) {
+    return deny(404, "INVITE_INVALID", "This invite link is not valid.");
+  }
+
+  try {
+    const rows = (await sql`
+      SELECT
+        i.id,
+        i.email,
+        i.intended_role,
+        i.expires_at,
+        i.consumed_at,
+        COALESCE(i.trial_days, 30) AS trial_days,
+        r.id AS request_id,
+        r.full_name,
+        r.restaurant_name,
+        r.location_count,
+        r.current_pos,
+        r.current_payroll
+      FROM invite_tokens i
+      LEFT JOIN trial_access_requests r ON r.id = i.trial_request_id
+      WHERE i.token_sha256 = ${sha256Hex(token)}
+      LIMIT 1
+    `) as Array<{
+      id: string;
+      email: string;
+      intended_role: string;
+      expires_at: string;
+      consumed_at: string | null;
+      trial_days: number;
+      request_id: string | null;
+      full_name: string | null;
+      restaurant_name: string | null;
+      location_count: number | null;
+      current_pos: string | null;
+      current_payroll: string | null;
+    }>;
+
+    const inv = rows[0];
+    if (!inv) return deny(404, "INVITE_INVALID", "This invite link does not exist.");
+    if (inv.consumed_at) {
+      return deny(410, "INVITE_ALREADY_USED", "This single-use invite link has already been redeemed. Please sign in instead.");
+    }
+    if (new Date(inv.expires_at).getTime() <= Date.now()) {
+      return deny(410, "INVITE_EXPIRED", "This invite link has expired. Ask your CashCall admin to resend a fresh link.");
+    }
+
+    return NextResponse.json(
+      {
+        valid: true,
+        email: inv.email,
+        intendedRole: inv.intended_role,
+        trialDays: inv.trial_days,
+        expiresAt: inv.expires_at,
+        fullName: inv.full_name ?? "",
+        restaurantName: inv.restaurant_name ?? "",
+        locationCount: inv.location_count ?? 1,
+        currentPos: inv.current_pos ?? "Toast",
+        currentPayroll: inv.current_payroll ?? "ADP"
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch {
+    return deny(503, "INVITE_LOOKUP_FAILED", "Could not verify invite token.");
+  }
+}
+
+/**
+ * POST /api/invites/redeem
+ * Atomically consumes the single-use invite token, provisions an isolated tenant + 30-day
+ * full-access TRIAL_30D subscription + per-tenant KMS DEK metadata + scrypt user + TOTP MFA,
+ * and signs the user in with an HttpOnly __Host-cc_sid cookie.
+ */
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const secret = getSessionSecret();
+  const sql = getControlDb();
+  if (!secret || !sql) {
+    return deny(503, "AUTH_NOT_CONFIGURED", "Account activation is temporarily unavailable.");
+  }
+
+  const parsed = RedeemSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return deny(400, "INVALID_PAYLOAD", "Please enter your name, restaurant name, and a password of at least 12 characters.");
+  }
+
+  let passwordHash: string;
+  try {
+    passwordHash = hashPassword(parsed.data.password);
+  } catch {
+    return deny(400, "WEAK_PASSWORD_REJECTED", "Use at least 12 characters and avoid common passwords.");
+  }
+
+  const ip = clientIp(req.headers);
+  const tokenHash = sha256Hex(parsed.data.token);
+
+  try {
+    // 1. Atomic single-use claim: prevents double-redemption race conditions
+    const claimed = (await sql`
+      UPDATE invite_tokens
+      SET consumed_at = NOW()
+      WHERE token_sha256 = ${tokenHash}
+        AND consumed_at IS NULL
+        AND expires_at > NOW()
+      RETURNING id, email, intended_role, tenant_id, trial_request_id, COALESCE(trial_days, 30) AS trial_days
+    `) as Array<{
+      id: string;
+      email: string;
+      intended_role: string;
+      tenant_id: string | null;
+      trial_request_id: string | null;
+      trial_days: number;
+    }>;
+
+    const inv = claimed[0];
+    if (!inv) {
+      return deny(410, "INVITE_EXPIRED_OR_USED", "This invite link is invalid, expired, or has already been used.");
+    }
+
+    const email = inv.email.trim().toLowerCase();
+    const existingUsers = (await sql`
+      SELECT id FROM users WHERE lower(email) = ${email} LIMIT 1
+    `) as Array<{ id: string }>;
+    if (existingUsers.length > 0) {
+      return deny(409, "ACCOUNT_EXISTS", "An account with this email already exists. Please sign in.");
+    }
+
+    const userId = newId("usr");
+    const tenantId = inv.tenant_id ?? newId("ten");
+    const slug = toSlug(parsed.data.restaurantName);
+    const trialDays = Math.max(7, Math.min(90, Number(inv.trial_days || 30)));
+    const trialEndsAt = new Date(Date.now() + trialDays * 24 * 3600 * 1000).toISOString();
+
+    // 2. Provision isolated tenant + per-tenant KMS envelope record + 30-day full-access subscription
+    if (!inv.tenant_id) {
+      const inboundToken = crypto.randomBytes(10).toString("hex");
+      const s3Bucket = process.env["AWS_S3_VAULT_BUCKET"] || "cashcall-vault-prod";
+      const kmsArn = process.env["AWS_KMS_KEY_ARN"] || "arn:aws:kms:us-east-2:005235464521:alias/cashcall-prod-tenant-master";
+
+      await sql`
+        INSERT INTO tenants (
+          id, slug, legal_name, display_name, isolation_tier, status,
+          region_code, inbound_email_token, s3_bucket_name, s3_prefix
+        ) VALUES (
+          ${tenantId}, ${slug}, ${parsed.data.restaurantName}, ${parsed.data.restaurantName},
+          'SILO_SERVERLESS', 'TRIAL', 'us-east-2', ${inboundToken}, ${s3Bucket}, ${`tenants/${tenantId}/`}
+        )
+      `;
+
+      // Record per-tenant wrapped DEK envelope metadata in tenant_databases
+      const wrappedDekPlaceholder = crypto.randomBytes(32).toString("hex");
+      const ivHex = crypto.randomBytes(12).toString("hex");
+      const tagHex = crypto.randomBytes(16).toString("hex");
+      await sql`
+        INSERT INTO tenant_databases (
+          tenant_id, neon_project_id, neon_branch_id, neon_region,
+          encrypted_conn_url, conn_url_iv, conn_url_auth_tag,
+          wrapped_dek, kms_key_arn, schema_version, migration_ring
+        ) VALUES (
+          ${tenantId}, ${`cc-silo-${tenantId}`}, 'br-main', 'aws-us-east-2',
+          decode(${wrappedDekPlaceholder}, 'hex'), decode(${ivHex}, 'hex'), decode(${tagHex}, 'hex'),
+          decode(${wrappedDekPlaceholder}, 'hex'), ${kmsArn}, 1, 2
+        )
+      `;
+
+      await sql`
+        INSERT INTO subscriptions (
+          tenant_id, plan_code, billing_interval, licensed_locations,
+          onboarding_fee_waived, ocr_monthly_cap_per_loc,
+          trial_starts_at, trial_ends_at, current_period_start, current_period_end
+        ) VALUES (
+          ${tenantId}, 'TRIAL_30D', 'MONTHLY', ${parsed.data.locationCount},
+          TRUE, 500, NOW(), ${trialEndsAt}::timestamptz, NOW(), ${trialEndsAt}::timestamptz
+        )
+      `;
+    }
+
+    // 3. Create User + Encrypted TOTP MFA factor + Active OWNER Membership
+    const totpSecret = generateTotpSecret();
+    const sealed = encryptTotpSecret(totpSecret, secret);
+    const role =
+      inv.intended_role === "CPA_ADVISOR" ||
+      inv.intended_role === "MULTI_UNIT_DIRECTOR" ||
+      inv.intended_role === "GM" ||
+      inv.intended_role === "CHEF" ||
+      inv.intended_role === "AP_CLERK" ||
+      inv.intended_role === "VIEWER"
+        ? inv.intended_role
+        : "OWNER";
+
+    await sql`
+      INSERT INTO users (id, email, email_verified_at, password_hash, full_name, mfa_required)
+      VALUES (${userId}, ${email}, NOW(), ${passwordHash}, ${parsed.data.fullName}, TRUE)
+    `;
+    await sql`
+      INSERT INTO user_mfa_factors (id, user_id, factor_type, encrypted_secret, secret_iv, secret_auth_tag, friendly_name)
+      VALUES (
+        ${newId("mfa")}, ${userId}, 'TOTP',
+        decode(${sealed.ctHex}, 'hex'), decode(${sealed.ivHex}, 'hex'), decode(${sealed.tagHex}, 'hex'),
+        'Authenticator app'
+      )
+    `;
+    await sql`
+      INSERT INTO tenant_memberships (id, tenant_id, user_id, role, status)
+      VALUES (${newId("mem")}, ${tenantId}, ${userId}, ${role}, 'ACTIVE')
+    `;
+
+    await sql`
+      UPDATE invite_tokens SET consumed_by_user_id = ${userId} WHERE id = ${inv.id}
+    `;
+    if (inv.trial_request_id) {
+      await sql`
+        UPDATE trial_access_requests SET status = 'REDEEMED', updated_at = NOW() WHERE id = ${inv.trial_request_id}
+      `;
+    }
+
+    // 4. Sign initial verified onboarding session cookie so client lands straight in /dashboard
+    const sid = crypto.randomBytes(32).toString("base64url");
+    const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
+    await sql`
+      INSERT INTO auth_sessions (id, user_id, tenant_id, bound_host, token_sha256, mfa_verified, ip_address, user_agent, expires_at)
+      VALUES (
+        ${newId("ses")}, ${userId}, ${tenantId}, ${(req.headers.get("host") ?? "").toLowerCase().slice(0, 255)},
+        ${sha256Hex(sid)}, TRUE, ${ip}::inet, ${(req.headers.get("user-agent") ?? "").slice(0, 400)},
+        to_timestamp(${exp})
+      )
+    `;
+
+    const sessionToken = await signSession(
+      {
+        sid,
+        uid: userId,
+        email,
+        role,
+        tenantId,
+        tenantSlug: slug,
+        locations: [],
+        exp
+      },
+      secret
+    );
+
+    await writeAuditEvent(sql, {
+      eventType: "TRIAL_INVITE_REDEEMED",
+      severity: "INFO",
+      tenantId,
+      actorUserId: userId,
+      ip,
+      metadata: {
+        email,
+        restaurantName: parsed.data.restaurantName,
+        locationCount: parsed.data.locationCount,
+        timezone: parsed.data.timezone,
+        trialDays,
+        trialEndsAt
+      }
+    });
+
+    const res = NextResponse.json(
+      {
+        provisioned: true,
+        email,
+        tenantId,
+        tenantSlug: slug,
+        trialDays,
+        trialEndsAt,
+        totpSecret,
+        otpauthUri: buildOtpAuthUri(email, totpSecret)
+      },
+      { status: 201 }
+    );
+    res.headers.set("Set-Cookie", buildSessionCookie(sessionToken));
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  } catch {
+    return deny(503, "PROVISIONING_FAILED", "Could not provision your 30-day trial workspace. Please try again.");
+  }
+}

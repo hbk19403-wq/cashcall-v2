@@ -427,8 +427,8 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
             <Link href="/login" className="cc-v3-link-ghost cc-v3-hide-sm">
               Sign In
             </Link>
-            <Link href="/audit-free" className="cc-v3-btn-primary cc-v3-btn-sm">
-              Start Free →
+            <Link href="/signup" className="cc-v3-btn-primary cc-v3-btn-sm">
+              Request 30-Day Trial →
             </Link>
           </div>
         </div>
@@ -460,8 +460,8 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                 <Link href="/sandbox" className="cc-v3-btn-primary">
                   Launch Instant Demo (No Login) →
                 </Link>
-                <Link href="/audit-free" className="cc-v3-btn-secondary">
-                  Start 14-Day Free Trial
+                <Link href="/signup" className="cc-v3-btn-secondary">
+                  Request 30-Day Full Trial
                 </Link>
               </div>
 
@@ -1200,8 +1200,8 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                 <Link href="/sandbox" className="cc-v3-btn-primary">
                   Launch Instant Demo (No Login) →
                 </Link>
-                <Link href="/audit-free" className="cc-v3-btn-dark-outline">
-                  Start 14-Day Free Trial
+                <Link href="/signup" className="cc-v3-btn-dark-outline">
+                  Request 30-Day Full Trial
                 </Link>
               </div>
             </div>

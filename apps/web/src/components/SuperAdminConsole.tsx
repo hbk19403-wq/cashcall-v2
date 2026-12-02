@@ -86,6 +86,19 @@ interface InviteRow {
   readonly created_by_email: string | null;
 }
 
+interface TrialRequestRow {
+  readonly id: string;
+  readonly full_name: string;
+  readonly work_email: string;
+  readonly phone_e164: string | null;
+  readonly restaurant_name: string;
+  readonly location_count: number;
+  readonly current_pos: string;
+  readonly current_payroll: string;
+  readonly status: string;
+  readonly created_at: string;
+}
+
 interface UserRow {
   readonly id: string;
   readonly email: string;
@@ -119,6 +132,8 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [subs, setSubs] = useState<SubscriptionRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [trialRequests, setTrialRequests] = useState<TrialRequestRow[]>([]);
+  const [posFilter, setPosFilter] = useState("ALL");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -137,15 +152,17 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ovRes, subRes, invRes, usrRes] = await Promise.all([
+      const [ovRes, subRes, invRes, reqRes, usrRes] = await Promise.all([
         fetch("/api/admin/overview", { cache: "no-store" }),
         fetch("/api/admin/subscriptions", { cache: "no-store" }),
         fetch("/api/admin/invites", { cache: "no-store" }),
+        fetch("/api/admin/trial-requests", { cache: "no-store" }),
         fetch("/api/admin/users", { cache: "no-store" })
       ]);
       if (ovRes.ok) setOverview((await ovRes.json()) as OverviewData);
       if (subRes.ok) setSubs(((await subRes.json()) as { subscriptions: SubscriptionRow[] }).subscriptions);
       if (invRes.ok) setInvites(((await invRes.json()) as { invites: InviteRow[] }).invites);
+      if (reqRes.ok) setTrialRequests(((await reqRes.json()) as { requests: TrialRequestRow[] }).requests);
       if (usrRes.ok) setUsers(((await usrRes.json()) as { users: UserRow[] }).users);
     } finally {
       setLoading(false);
@@ -247,6 +264,32 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
     if (res.ok) {
       setNotice(`Invite ${inviteId} revoked and audit-logged.`);
       await loadAll();
+    }
+  };
+
+  const handleTrialRequestAction = async (
+    requestId: string,
+    email: string,
+    action: "APPROVE" | "RESEND_INVITE" | "REJECT"
+  ) => {
+    const res = await fetch("/api/admin/trial-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId, action, trialDays: 30, expiresHours: 72 })
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { inviteUrl?: string; emailSent?: boolean };
+      if (data.inviteUrl) {
+        setMintedLinks([{ email, magicLink: data.inviteUrl }]);
+        setNotice(
+          `${action} succeeded for ${email} (${data.emailSent ? "branded invite email dispatched via Resend" : "copy one-time invite link below"}).`
+        );
+      } else {
+        setNotice(`${action} applied to ${email} (audit-logged).`);
+      }
+      await loadAll();
+    } else {
+      setNotice(`Trial request ${action} failed (${res.status}).`);
     }
   };
 
@@ -549,9 +592,117 @@ export function SuperAdminConsole({ adminEmail }: { adminEmail: string }) {
         </div>
       )}
 
-      {/* MODULE 4: INVITES, BETA ACCESS & ONBOARDING PIPELINE */}
+      {/* MODULE 4: TRIAL APPROVAL QUEUE, INVITES & BETA FUNNEL */}
       {tab === "invites" && (
         <>
+          <div className="cc-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Inbound 30-Day Trial Access Requests ({trialRequests.filter((r) => r.status === "PENDING").length} Pending)
+                </h3>
+                <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
+                  Approving generates a single-use 72-hour 256-bit invite link and dispatches a branded welcome email via Resend.
+                </p>
+              </div>
+              <select
+                className="cc-select"
+                style={{ width: 160 }}
+                value={posFilter}
+                onChange={(e) => setPosFilter(e.target.value)}
+              >
+                <option value="ALL">All POS Systems</option>
+                <option value="Toast">Toast</option>
+                <option value="Clover">Clover</option>
+                <option value="Square">Square</option>
+                <option value="Maghil">Maghil</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            {trialRequests.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: 13 }}>No inbound trial requests yet. Visitors submit via /signup.</p>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="cc-table">
+                  <thead>
+                    <tr>
+                      <th>Restaurant / Contact</th>
+                      <th>Locs</th>
+                      <th>POS / Payroll</th>
+                      <th>Status</th>
+                      <th>Approval Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trialRequests
+                      .filter((r) => posFilter === "ALL" || r.current_pos === posFilter)
+                      .map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <strong>{r.restaurant_name}</strong>
+                            <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                              {r.full_name} · {r.work_email} {r.phone_e164 ? `· ${r.phone_e164}` : ""}
+                            </div>
+                          </td>
+                          <td><strong>{r.location_count}</strong></td>
+                          <td style={{ fontSize: 12 }}>
+                            <code>{r.current_pos}</code> / <code>{r.current_payroll}</code>
+                          </td>
+                          <td>
+                            <span
+                              className={
+                                r.status === "REDEEMED"
+                                  ? "cc-badge cc-badge-ok"
+                                  : r.status === "PENDING" || r.status === "APPROVED"
+                                    ? "cc-badge cc-badge-warn"
+                                    : "cc-badge cc-badge-err"
+                              }
+                            >
+                              {r.status}
+                            </span>
+                          </td>
+                          <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {r.status === "PENDING" && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="cc-btn-primary"
+                                  style={{ fontSize: 11, padding: "4px 8px" }}
+                                  onClick={() => void handleTrialRequestAction(r.id, r.work_email, "APPROVE")}
+                                >
+                                  Approve &amp; Send Invite
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cc-btn-print"
+                                  style={{ fontSize: 11, padding: "4px 8px" }}
+                                  onClick={() => void handleTrialRequestAction(r.id, r.work_email, "REJECT")}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            {r.status === "APPROVED" && (
+                              <button
+                                type="button"
+                                className="cc-btn-print"
+                                style={{ fontSize: 11, padding: "4px 8px" }}
+                                onClick={() => void handleTrialRequestAction(r.id, r.work_email, "RESEND_INVITE")}
+                              >
+                                Resend Fresh 72h Link
+                              </button>
+                            )}
+                            {r.status === "REDEEMED" && <span style={{ fontSize: 12, color: "#34d399" }}>Active 30d Trial</span>}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <form className="cc-card" onSubmit={(e) => void handleMintInvites(e)}>
             <h3 style={{ marginTop: 0 }}>Mint Single or Bulk 256-Bit Beta / Operator Invites</h3>
             <p style={{ fontSize: 13, color: "#94a3b8", marginTop: 0 }}>

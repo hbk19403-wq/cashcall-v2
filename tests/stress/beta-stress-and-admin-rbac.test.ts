@@ -222,9 +222,34 @@ describe("Beta & High-Load Stress Testing Suite + Super-Admin RBAC Proof", () =>
     expect(classifyPath("//api/admin/users")).toBe("admin-api");
     expect(classifyPath("/API/ADMIN/subscriptions")).toBe("admin-api");
 
-    // Public media audio/image files MUST be accessible
+    // Public media audio/image files + strict CSPRNG invite redemption paths MUST be accessible
     expect(classifyPath("/cashcall-explainer-vo.m4a")).toBe("public");
     expect(classifyPath("/cashcall-explainer-thumb.jpg")).toBe("public");
+    expect(classifyPath("/api/trial-requests")).toBe("public");
+    expect(classifyPath("/api/invites/redeem")).toBe("public");
+    expect(classifyPath("/api/admin/trial-requests")).toBe("admin-api");
+    expect(classifyPath("/invite/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).toBe("public");
+    // Short/guessable or traversal invite tokens MUST be rejected from public access!
+    expect(classifyPath("/invite/short")).toBe("protected-page");
+    expect(classifyPath("/invite/../admin")).toBe("admin-page");
+
+    // Zero-sales empty-state guard for minute-1 trial tenants (zero NaN / zero-division)
+    const emptySales = computeTrueNetSales({
+      locationId: "loc_new_trial_1",
+      businessDate: "2026-12-02",
+      rawPosGrossMillicents: 0n,
+      rawPosGrossIncludesTax: false,
+      discountsMillicents: 0n,
+      compsMillicents: 0n,
+      refundsMillicents: 0n,
+      salesTaxMillicents: 0n,
+      tipsLiabilityMillicents: 0n,
+      giftCardLoadsMillicents: 0n,
+      deliveryGrossMillicents: 0n,
+      deliveryCommMillicents: 0n,
+      deliveryPromoMillicents: 0n
+    });
+    expect(emptySales.trueNetSalesMillicents).toBe(0n);
 
     // Strict allowlist check blocks spoofing & empty lists
     const allow = "founder@cashcall.io, ops@cashcall.io";

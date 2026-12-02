@@ -38,10 +38,30 @@ const FOOD_PCT_MAP: Record<string, string> = {
   loc_hbk_tpa: "27.5%"
 };
 
-async function loadStoresFromNeonOrFallback(): Promise<{
-  source: "neon_tenant_silo" | "deterministic_fallback";
+async function loadStoresFromNeonOrFallback(
+  tenantId: string,
+  tenantSlug: string
+): Promise<{
+  source: "neon_tenant_silo" | "deterministic_fallback" | "new_tenant_empty_silo";
   rows: StoreSummaryRow[];
 }> {
+  // Strict tenant isolation: never serve HBK Canary silo data to another restaurant group!
+  if (tenantId !== "ten_hbk_canary") {
+    return {
+      source: "new_tenant_empty_silo",
+      rows: [
+        {
+          id: `loc_${tenantSlug}_1`,
+          name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
+          netSalesMillicents: 0n,
+          foodPct: "0.0%",
+          laborPct: "0.0%",
+          salariedPayrollMillicents: 0n
+        }
+      ]
+    };
+  }
+
   const dbUrl =
     process.env.CONTROL_PLANE_DATABASE_URL ||
     process.env.DATABASE_URL ||
@@ -132,7 +152,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   // "?role=" is a preview for tenant-wide members to see what a narrower role sees.
   // Anyone else always gets their own role, whatever the URL says.
   const role = tenantWide ? parsed.data.role : sessionView;
-  const { source, rows } = await loadStoresFromNeonOrFallback();
+  const { source, rows } = await loadStoresFromNeonOrFallback(session.tenantId, session.tenantSlug);
 
   let allowedSet: Set<string> | null = null;
   if (!tenantWide) {

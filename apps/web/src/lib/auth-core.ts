@@ -279,11 +279,16 @@ const PUBLIC_API: readonly string[] = [
   "/api/auth/login",            // checks password + TOTP
   "/api/auth/logout",
   "/api/auth/setup",            // checks SETUP_TOKEN, only while no user exists
-  "/api/auth/signup-invite",    // refuses until invites are database-backed
+  "/api/auth/signup-invite",    // refuses uninvited signups
+  "/api/trial-requests",        // public "Request 30-Day Trial" submission (rate-limited)
+  "/api/invites/redeem",        // validates single-use 256-bit CSPRNG invite token
   "/api/health",
   "/api/sandbox",               // deterministic sample data, no tenant
   "/api/plg/overcharge-audit"   // public calculator on /audit-free
 ];
+
+/** Single-use invite redemption page: strictly requires 32-128 char URL-safe token segment. */
+const PUBLIC_INVITE_PAGE = /^\/invite\/[A-Za-z0-9_-]{32,128}$/;
 
 /** Called by other companies' servers. No session; each verifies a signature or shared secret itself. */
 const WEBHOOK_API: readonly string[] = [
@@ -331,6 +336,7 @@ export function classifyPath(rawPathname: string): AccessClass {
   }
   if (isAdminPage) return "admin-page";
   if (PUBLIC_PAGES.includes(p)) return "public";
+  if (PUBLIC_INVITE_PAGE.test(p)) return "public";
   if (PUBLIC_FILES.test(p)) return "public";
   return isApi ? "protected-api" : "protected-page";
 }
