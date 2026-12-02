@@ -25,5 +25,13 @@ export const ProductionEnvSchema = z.object({
 export type ProductionEnv = z.infer<typeof ProductionEnvSchema>;
 
 export function validateProductionEnv(env: Record<string, string | undefined>): ProductionEnv {
-  return ProductionEnvSchema.parse(env);
+  return ProductionEnvSchema.parse({
+    ...env,
+    CONTROL_PLANE_DATABASE_URL:
+      env.CONTROL_PLANE_DATABASE_URL ?? env.DATABASE_URL ?? env.POSTGRES_URL,
+    UPSTASH_REDIS_REST_URL:
+      env.UPSTASH_REDIS_REST_URL ?? env.KV_REST_API_URL,
+    UPSTASH_REDIS_REST_TOKEN:
+      env.UPSTASH_REDIS_REST_TOKEN ?? env.KV_REST_API_TOKEN,
+  });
 }

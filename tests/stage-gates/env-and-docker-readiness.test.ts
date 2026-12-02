@@ -23,6 +23,18 @@ describe("Production Readiness: Zod Env Validator & Docker Postgres 16 Stack", (
     };
 
     expect(validateProductionEnv(validEnv).AWS_REGION).toBe("us-east-1");
+    // Also supports Vercel Marketplace auto-injected Neon (DATABASE_URL) & Upstash (KV_REST_API_*) vars
+    const marketplaceEnv = {
+      ...validEnv,
+      CONTROL_PLANE_DATABASE_URL: undefined,
+      UPSTASH_REDIS_REST_URL: undefined,
+      UPSTASH_REDIS_REST_TOKEN: undefined,
+      DATABASE_URL: validEnv.CONTROL_PLANE_DATABASE_URL,
+      KV_REST_API_URL: validEnv.UPSTASH_REDIS_REST_URL,
+      KV_REST_API_TOKEN: validEnv.UPSTASH_REDIS_REST_TOKEN,
+    };
+    expect(validateProductionEnv(marketplaceEnv).CONTROL_PLANE_DATABASE_URL).toBe(validEnv.CONTROL_PLANE_DATABASE_URL);
+    expect(validateProductionEnv(marketplaceEnv).UPSTASH_REDIS_REST_URL).toBe(validEnv.UPSTASH_REDIS_REST_URL);
     expect(() => validateProductionEnv({ ...validEnv, AWS_KMS_MASTER_KEY_ARN: "not-an-arn" })).toThrow();
     expect(() => validateProductionEnv({ ...validEnv, STRIPE_WEBHOOK_SECRET: "bad" })).toThrow();
     expect(() => validateProductionEnv({})).toThrow();
