@@ -4,7 +4,7 @@ import React, { useState } from "react";
 
 /** Only same-site relative paths are followed after sign-in. The server re-checks access anyway. */
 function nextDestination(): string {
-  const next = new URLSearchParams(window.location.search).get("next");
+  const next = new URL(window.location.href).searchParams.get("next");
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.includes("://")) return "/dashboard";
   return next;
 }

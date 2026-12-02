@@ -43,17 +43,21 @@ function toBase64Url(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
 function fromBase64Url(text: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) return null;
-  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
-  try {
-    const bin = atob(padded);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  } catch {
-    return null;
+  if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return null;
+  const out: number[] = [];
+  let bits = 0, value = 0;
+  for (const ch of text) {
+    value = ((value << 6) | B64URL.indexOf(ch)) & 0xffff;
+    bits += 6;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
   }
+  return new Uint8Array(out);
 }
 
 /** Constant-time comparison of two byte arrays. */
@@ -65,8 +69,11 @@ export function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 async function hmac(hash: "SHA-256" | "SHA-1", key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
-  const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", k, data as BufferSource));
+  // Copies give plain ArrayBuffers, which is what Web Crypto's types ask for.
+  const keyBuf: ArrayBuffer = new Uint8Array(key).buffer;
+  const dataBuf: ArrayBuffer = new Uint8Array(data).buffer;
+  const k = await crypto.subtle.importKey("raw", keyBuf, { name: "HMAC", hash }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, dataBuf));
 }
 
 // ── session token ─────────────────────────────────────────────────────────────
