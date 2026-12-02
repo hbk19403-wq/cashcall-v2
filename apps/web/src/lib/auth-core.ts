@@ -264,7 +264,7 @@ const WEBHOOK_API: readonly string[] = [
   "/api/webhooks/inbound-email"
 ];
 
-const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt))$/;
+const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
 
 export type AccessClass = "public" | "webhook" | "protected-page" | "protected-api";
 

@@ -33,6 +33,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

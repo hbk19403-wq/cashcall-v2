@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 export interface PricingTierView {
@@ -31,15 +31,16 @@ interface StoryBeat {
   readonly voiceover: string;
 }
 
-const VIDEO_DURATION = 50;
+const VIDEO_DURATION = 58.76;
 
+/** Exact millisecond-aligned chapter timestamps matched to /cashcall-explainer-vo.m4a */
 const VIDEO_BEATS: readonly StoryBeat[] = [
   {
     id: "leak",
     label: "0:00 The Leak",
     startSec: 0,
-    endSec: 10,
-    timecode: "0:00–0:10",
+    endSec: 15.19,
+    timecode: "0:00–0:15",
     headline: "Silent Broadliner Hikes & 30-Day CPA Lag",
     caption:
       "Most restaurants lose 4–7% of profit quietly to vendor price hikes and overtime before a CPA P&L arrives.",
@@ -50,10 +51,10 @@ const VIDEO_BEATS: readonly StoryBeat[] = [
   },
   {
     id: "sync",
-    label: "0:10 Auto-Sync",
-    startSec: 10,
-    endSec: 25,
-    timecode: "0:10–0:25",
+    label: "0:15 Auto-Sync",
+    startSec: 15.19,
+    endSec: 31.4,
+    timecode: "0:15–0:31",
     headline: "Snap Invoices + Connect POS & Payroll in Minutes",
     caption:
       "Forward Sysco, US Foods, Restaurant Depot & Costco invoices and sync Toast, Clover, Square, ADP & Gusto automatically.",
@@ -64,10 +65,10 @@ const VIDEO_BEATS: readonly StoryBeat[] = [
   },
   {
     id: "alert",
-    label: "0:25 6:00 AM Alert",
-    startSec: 25,
-    endSec: 40,
-    timecode: "0:25–0:40",
+    label: "0:31 6:00 AM Alert",
+    startSec: 31.4,
+    endSec: 46.83,
+    timecode: "0:31–0:47",
     headline: "Wake Up to Your 6:00 AM Profit Text & 1-Tap Dispute",
     caption:
       "Daily WhatsApp/SMS brief shows true sales, prime cost & exact line-item spikes—Reply 1 to dispute on the spot.",
@@ -78,10 +79,10 @@ const VIDEO_BEATS: readonly StoryBeat[] = [
   },
   {
     id: "cta",
-    label: "0:40 Try Free",
-    startSec: 40,
-    endSec: 50,
-    timecode: "0:40–0:50",
+    label: "0:47 Try Free",
+    startSec: 46.83,
+    endSec: 58.76,
+    timecode: "0:47–0:59",
     headline: "Built Across 35+ Live Kitchens — Launch Demo Now",
     caption:
       "Operator-built across 35+ restaurant locations. Test the live interactive sandbox with zero sign-up or start free.",
@@ -96,27 +97,154 @@ const INTEGRATIONS = [
   { name: "Toast", category: "POS" },
   { name: "Clover", category: "POS" },
   { name: "Square", category: "POS" },
+  { name: "Maghil", category: "POS" },
   { name: "Sysco", category: "Broadliner" },
   { name: "US Foods", category: "Broadliner" },
   { name: "Restaurant Depot", category: "Cash & Carry" },
   { name: "Costco", category: "Wholesale" },
   { name: "ADP", category: "Payroll" },
   { name: "Gusto", category: "Payroll" },
-  { name: "QuickBooks", category: "Accounting" }
+  { name: "QuickBooks", category: "Accounting" },
+  { name: "Xero", category: "Accounting" }
 ] as const;
+
+const UNIQUE_VALUE_PILLARS = [
+  {
+    kicker: "ONLY ON CASHCALL · ACTIONABLE MOBILE LOOP",
+    title: "6:00 AM WhatsApp Profit Brief + Reply-1 Auto-Dispute",
+    desc: "Legacy tools force you into 40-tab desktop dashboards. CashCall texts yesterday's CPA-exact prime cost at 6:00 AM—and replying '1' automatically crops the overcharged invoice line, attaches your 90-day baseline, and emails your broadliner rep for a credit memo."
+  },
+  {
+    kicker: "55%–70% LOWER COST · ZERO FEATURE PAYWALLS",
+    title: "POS, Payroll & 2-Way QBO Sync Included at $149/mo",
+    desc: "Enterprise ERPs charge $330–$600+/store/mo and lock payroll, accounting, or multi-unit rollups behind expensive add-ons. CashCall includes POS, burdened labor, OCR, and balanced 2-way QuickBooks/Xero sync on every single tier."
+  },
+  {
+    kicker: "CPA-GRADE PRECISION · ZERO HALLUCINATION",
+    title: "±$0.02 Math-Verified OCR & Surcharge Isolation",
+    desc: "Every catch-weight and broadliner invoice passes a strict BigInt math gate before touching your P&L or QuickBooks. Hidden fuel, drop-size, and split-case surcharges are automatically isolated out of Food CoGS."
+  },
+  {
+    kicker: "NET PROFIT CENTER · BANK-GRADE PRIVACY",
+    title: "$0 Free ACH Bill-Pay, 1–3% GPO CashBack & Isolated DB",
+    desc: "Earn quarterly Dining Alliance manufacturer rebates on the exact food you already buy, pay vendors via $0 Free ACH with short-pay holds, and keep every store inside its own isolated database silo + per-tenant AES-256 KMS key."
+  }
+] as const;
+
+interface MatrixRow {
+  readonly capability: string;
+  readonly cashcall: string;
+  readonly r365: string;
+  readonly marginedge: string;
+  readonly xtrachef: string;
+  readonly spreadsheets: string;
+  readonly highlight?: boolean;
+}
+
+const COMPETITOR_MATRIX: readonly MatrixRow[] = [
+  {
+    capability: "Monthly Price Per Location (Annual)",
+    cashcall: "$149 Core · $219 Pro · $119 CPA",
+    r365: "$450–$600+ / mo",
+    marginedge: "$330–$380 / mo",
+    xtrachef: "$299+ / mo (Toast only)",
+    spreadsheets: "$0 + 15+ hrs/mo owner time",
+    highlight: true
+  },
+  {
+    capability: "Time to First Live Profit Insight",
+    cashcall: "24–72 Hours (Zero Recipe Setup)",
+    r365: "60–90 Days (ERP Onboarding)",
+    marginedge: "2–4 Weeks",
+    xtrachef: "2–4 Weeks",
+    spreadsheets: "30–45 Days (CPA Lag)"
+  },
+  {
+    capability: "6:00 AM Interactive WhatsApp Brief + Reply-1 Dispute",
+    cashcall: "✓ Included (1-Tap Credit Email)",
+    r365: "✗ Desktop Portal Only",
+    marginedge: "✗ Email Alerts Only",
+    xtrachef: "✗ No Interactive Dispute",
+    spreadsheets: "✗ None"
+  },
+  {
+    capability: "POS + Payroll + 2-Way QBO/Xero Sync Included",
+    cashcall: "✓ Every Tier (POS-Agnostic)",
+    r365: "Paid Add-On Modules",
+    marginedge: "QBO Sync · Limited Payroll",
+    xtrachef: "Locked to Toast POS",
+    spreadsheets: "✗ Manual Entry"
+  },
+  {
+    capability: "Deterministic ±$0.02 Math Gate & $/lb Normalization",
+    cashcall: "✓ 0.0% False Auto-Post",
+    r365: "Manual AP Review",
+    marginedge: "24–48h Human Transcription",
+    xtrachef: "Basic OCR",
+    spreadsheets: "✗ Manual Typing"
+  },
+  {
+    capability: "Automatic Fuel & Drop-Fee Isolation from Food CoGS",
+    cashcall: "✓ Isolated Automatically",
+    r365: "Manual GL Coding",
+    marginedge: "✗ Mixed in Food %",
+    xtrachef: "✗ Mixed in Food %",
+    spreadsheets: "✗ Hidden in Totals"
+  },
+  {
+    capability: "15-Min Mobile Key-Item Inventory CoGS (Mode B)",
+    cashcall: "✓ Included (Pro & CPA)",
+    r365: "Full-Shelf ERP Required",
+    marginedge: "Full Count Setup",
+    xtrachef: "Recipe-Heavy Setup",
+    spreadsheets: "✗ Clipboard / Excel"
+  },
+  {
+    capability: "Anonymous Regional Peer Benchmarks (k≥5 Stores)",
+    cashcall: "✓ Included (Pro & CPA)",
+    r365: "✗ None",
+    marginedge: "✗ None",
+    xtrachef: "✗ None",
+    spreadsheets: "✗ None"
+  },
+  {
+    capability: "$0 Free ACH Bill-Pay + Short-Pay Credit Hold",
+    cashcall: "✓ Included (Dual-Control >$2.5K)",
+    r365: "Paid AP Add-On",
+    marginedge: "Bill Pay Add-On",
+    xtrachef: "Basic AP",
+    spreadsheets: "✗ Paper Checks / Manual"
+  },
+  {
+    capability: "Built-In GPO Manufacturer CashBack (1%–3% Rebates)",
+    cashcall: "✓ Dining Alliance Integrated",
+    r365: "✗ Separate Contract",
+    marginedge: "✗ None",
+    xtrachef: "✗ None",
+    spreadsheets: "✗ None"
+  },
+  {
+    capability: "Dedicated Isolated DB Silo + Per-Tenant AES-256 KMS",
+    cashcall: "✓ Every Subscriber",
+    r365: "Shared Multi-Tenant DB",
+    marginedge: "Shared Multi-Tenant DB",
+    xtrachef: "Shared Multi-Tenant DB",
+    spreadsheets: "Unencrypted Local Files"
+  }
+];
 
 const FAQS = [
   {
-    q: "Do I have to build recipes or spend weeks setting up an ERP?",
-    a: "No. CashCall delivers Day-1 value with zero recipe homework. Connect your POS and payroll, forward your invoices (or snap a photo at the back door), and wake up to your first 6:00 AM profit text and price-hike alerts within 24–72 hours."
+    q: "How can CashCall deliver more features than Restaurant365 or MarginEdge at 60% less cost?",
+    a: "Legacy ERPs carry heavy offshore manual data-entry teams and 24/7 legacy server infrastructure. CashCall runs modern multimodal Vision OCR gated by deterministic ±$0.02 math checks (<$0.04/invoice) and scale-to-zero isolated cloud databases (~$1.18/store/mo), passing those savings straight to operators."
   },
   {
-    q: "How accurate is invoice reading on catch-weight meat and messy paper bills?",
-    a: "Every single invoice runs through a strict ±$0.02 math check (quantity × unit price = line total, and line sum + tax + surcharges = invoice total) before it ever touches your profit numbers or QuickBooks. Anything uncertain routes to human verification first."
+    q: "Do I have to enter recipes or spend weeks setting up an ERP?",
+    a: "No. CashCall works on Day 1 with zero recipe homework. Connect your POS and payroll, forward your invoices (or snap a photo at the back door), and wake up to your first 6:00 AM profit text and price-hike alerts within 24–72 hours."
   },
   {
     q: "Will my store managers or chefs see owner salaries or total bank profit?",
-    a: "Never unless you allow it. Role-based permissions automatically hide salaried payroll from GMs and limit Chefs to food cost, key-item counts, and vendor short-ship disputes."
+    a: "Never unless you allow it. Role-based permissions automatically hide salaried payroll from GMs and restrict Chefs to food cost, key-item counts, and vendor short-ship disputes."
   },
   {
     q: "Can I try the live product without creating an account or entering a card?",
@@ -125,7 +253,7 @@ const FAQS = [
 ] as const;
 
 function formatTime(sec: number): string {
-  const s = Math.max(0, Math.min(VIDEO_DURATION, Math.floor(sec)));
+  const s = Math.max(0, Math.min(Math.round(VIDEO_DURATION), Math.floor(sec)));
   return `0:${s < 10 ? "0" : ""}${s}`;
 }
 
@@ -133,38 +261,124 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
   // Interactive Hero WhatsApp Dispute State
   const [disputeSent, setDisputeSent] = useState(false);
 
-  // Interactive 50s Explainer Video Player State
+  // Interactive 59s Studio-Voiceover Explainer Player State
+  const audioRef = useRef<React.ComponentRef<"audio"> | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(VIDEO_DURATION);
   const [showCaptions, setShowCaptions] = useState(true);
   const [showStoryboard, setShowStoryboard] = useState(false);
 
   // Interactive Savings Calculator & Billing Toggle
-  const [monthlyFoodSpend, setMonthlyFoodSpend] = useState(32000);
-  const [storeCount, setStoreCount] = useState(2);
+  const [monthlyFoodSpend, setMonthlyFoodSpend] = useState(36000);
+  const [storeCount, setStoreCount] = useState(3);
   const [billing, setBilling] = useState<"ANNUAL" | "MONTHLY">("ANNUAL");
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  // Sync audio time smoothly to UI state at 60fps while playing
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const onLoaded = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setAudioDuration(audio.duration);
+      }
+    };
+    const onTimeUpdate = () => {
+      setCurrentSec(audio.currentTime);
+    };
+    const onEnded = () => {
+      setIsPlaying(false);
+      setCurrentSec(audio.duration || VIDEO_DURATION);
+    };
+    const onPause = () => setIsPlaying(false);
+    const onPlay = () => setIsPlaying(true);
+
+    audio.addEventListener("loadedmetadata", onLoaded);
+    audio.addEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("play", onPlay);
+
+    return () => {
+      audio.removeEventListener("loadedmetadata", onLoaded);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("play", onPlay);
+    };
+  }, []);
+
+  // High-frequency sync timer while playing for silky smooth scrubber bar
   useEffect(() => {
     if (!isPlaying) return;
-    const timer = window.setInterval(() => {
-      setCurrentSec((prev) => {
-        if (prev + 0.25 >= VIDEO_DURATION) {
-          setIsPlaying(false);
-          return VIDEO_DURATION;
-        }
-        return Number((prev + 0.25).toFixed(2));
-      });
-    }, 250);
-    return () => window.clearInterval(timer);
+    const id = window.setInterval(() => {
+      const audio = audioRef.current;
+      if (audio) {
+        setCurrentSec(audio.currentTime);
+      }
+    }, 120);
+    return () => window.clearInterval(id);
   }, [isPlaying]);
 
   const activeBeat = useMemo(() => {
     const found = VIDEO_BEATS.find((b) => currentSec >= b.startSec && currentSec < b.endSec);
     return found ?? VIDEO_BEATS[VIDEO_BEATS.length - 1]!;
   }, [currentSec]);
+
+  const handleTogglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (isPlaying) {
+      audio.pause();
+    } else {
+      if (audio.currentTime >= (audio.duration || VIDEO_DURATION) - 0.25) {
+        audio.currentTime = 0;
+        setCurrentSec(0);
+      }
+      audio.muted = isMuted;
+      void audio.play().catch(() => {
+        setIsPlaying(false);
+      });
+    }
+  };
+
+  const handleReset = () => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+    setCurrentSec(0);
+    setIsPlaying(false);
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (audioRef.current) {
+      audioRef.current.muted = nextMuted;
+    }
+  };
+
+  const handleSeek = (sec: number, autoPlay: boolean) => {
+    const clamped = Math.max(0, Math.min(audioDuration, sec));
+    setCurrentSec(clamped);
+    const audio = audioRef.current;
+    if (audio) {
+      audio.currentTime = clamped;
+      audio.muted = isMuted;
+      if (autoPlay) {
+        void audio.play().catch(() => {
+          setIsPlaying(false);
+        });
+      }
+    }
+  };
 
   // Conservative 4.5% recoverable leak (3.0% broadliner creep/short-pays + 1.5% labor/fee recovery)
   const monthlySavings = Math.round(monthlyFoodSpend * storeCount * 0.045);
@@ -176,24 +390,15 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
       : baseTier.monthlyUsd
     : 149;
   const softwareCost = baseMonthlyPrice * storeCount;
+  const competitorAnnualCost = 475 * storeCount * 12; // Midpoint vs R365 ($450-$600/mo)
+  const softwareAnnualSavings = Math.max(0, competitorAnnualCost - softwareCost * 12);
   const roiMultiple = Math.max(1, Math.round(monthlySavings / Math.max(1, softwareCost)));
-
-  const handleTogglePlay = () => {
-    if (currentSec >= VIDEO_DURATION) {
-      setCurrentSec(0);
-      setIsPlaying(true);
-    } else {
-      setIsPlaying((p) => !p);
-    }
-  };
-
-  const handleJumpBeat = (sec: number) => {
-    setCurrentSec(sec);
-    setIsPlaying(true);
-  };
 
   return (
     <div className="cc-v3">
+      {/* Studio Neural Voiceover Track (Synced to Chapters & Scrubber) */}
+      <audio ref={audioRef} src="/cashcall-explainer-vo.m4a" preload="auto" />
+
       {/* 1. STICKY MINIMAL HEADER */}
       <header className="cc-v3-nav">
         <div className="cc-v3-wrap cc-v3-nav-inner">
@@ -206,10 +411,11 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </Link>
 
           <nav className="cc-v3-nav-links" aria-label="Main Navigation">
-            <a href="#how-it-works">How It Works</a>
+            <a href="#why-cashcall">Why CashCall</a>
             <a href="#explainer-video" className="cc-v3-nav-video">
-              ▶ Watch 50s Video
+              🔊 Watch 1-Min Video
             </a>
+            <a href="#compare">Compare vs. ERPs</a>
             <a href="#pricing">Pricing</a>
             <Link href="/investors">Investors</Link>
           </nav>
@@ -229,13 +435,13 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
       </header>
 
       <main>
-        {/* 2. HERO SECTION (5-SECOND OPERATOR COMPREHENSION) */}
+        {/* 2. HERO SECTION (5-SECOND EXECUTIVE VALUE PROPOSITION) */}
         <section className="cc-v3-hero">
           <div className="cc-v3-wrap cc-v3-hero-grid">
             <div className="cc-v3-hero-copy">
               <div className="cc-v3-eyebrow-pill">
                 <span className="cc-v3-dot" aria-hidden="true" />
-                Built by Restaurateurs Operating 35+ Locations
+                Built by Restaurateurs Operating 35+ Locations · 60% Less Than Legacy ERPs
               </div>
 
               <h1 className="cc-v3-h1">
@@ -244,8 +450,10 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
               </h1>
 
               <p className="cc-v3-lead">
-                CashCall tracks your POS sales, payroll, and vendor invoices automatically—catching
-                hidden price hikes on food and paper before they drain your margin.
+                The only restaurant financial command center that turns your POS, payroll, and
+                broadliner invoices into an actionable 6:00 AM WhatsApp profit brief with 1-tap
+                vendor dispute recovery, $0 ACH bill-pay, and 2-way QuickBooks sync—starting at{" "}
+                <strong>$149/store/mo</strong>.
               </p>
 
               <div className="cc-v3-cta-row">
@@ -258,11 +466,11 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
               </div>
 
               <div className="cc-v3-trust-row">
-                <span>✓ Live in 10 minutes</span>
-                <span>✓ No recipe homework</span>
-                <span>✓ POS &amp; Payroll sync included</span>
+                <span>✓ Live in 24–72 hrs (no recipe setup)</span>
+                <span>✓ POS &amp; Payroll sync always included</span>
+                <span>✓ Save $18K+/yr vs. R365</span>
                 <a href="#explainer-video" className="cc-v3-trust-video">
-                  ▶ Watch 50s explainer
+                  🔊 Play narrated walkthrough
                 </a>
               </div>
             </div>
@@ -278,7 +486,6 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
               </div>
 
               <div className="cc-v3-stage-grid">
-                {/* WhatsApp Briefing Card */}
                 <div className="cc-v3-wa-card">
                   <div className="cc-v3-wa-head">
                     <div className="cc-v3-wa-avatar" aria-hidden="true">
@@ -327,7 +534,6 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                   </button>
                 </div>
 
-                {/* Live Prime-Cost Radial Gauge */}
                 <div className="cc-v3-gauge-card">
                   <span className="cc-v3-gauge-label">LIVE PRIME COST</span>
                   <div className="cc-v3-gauge-ring">
@@ -365,20 +571,19 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
         </section>
 
-        {/* 3. 50-SECOND EXPLAINER VIDEO SHOWCASE + SCRIPT/STORYBOARD */}
+        {/* 3. NARRATED EXPLAINER VIDEO SHOWCASE WITH STUDIO VOICEOVER */}
         <section id="explainer-video" className="cc-v3-sec cc-v3-sec-tint">
           <div className="cc-v3-wrap cc-v3-narrow">
             <div className="cc-v3-sec-head">
-              <span className="cc-v3-pill-sm">▶ 50-SECOND PRODUCT WALKTHROUGH</span>
-              <h2>See How CashCall Protects Your Margin in 50 Seconds</h2>
+              <span className="cc-v3-pill-sm">🔊 NARRATED 1-MINUTE PRODUCT WALKTHROUGH</span>
+              <h2>Hear &amp; See How CashCall Protects Your Margin in Under 60 Seconds</h2>
               <p>
-                Watch how stacked paper invoices and disconnected POS/payroll turn into one crisp
-                6:00 AM profit text before kitchen prep starts.
+                Turn on sound and press Play—our narrated walkthrough shows how stacked vendor
+                invoices and disconnected POS/payroll turn into one daily 6:00 AM profit brief.
               </p>
             </div>
 
             <div className="cc-v3-player">
-              {/* 16:9 Stage with real generated 6:00 AM morning kitchen thumbnail */}
               <div className="cc-v3-player-stage">
                 <img
                   src="/cashcall-explainer-thumb.jpg"
@@ -397,9 +602,23 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                       <span className="cc-v3-dot-live" />
                       {activeBeat.timecode} · {activeBeat.headline}
                     </span>
-                    <span className="cc-v3-dur-pill">
-                      {formatTime(currentSec)} / 0:50
-                    </span>
+
+                    <div className="cc-v3-topbar-right">
+                      {isPlaying && !isMuted && (
+                        <span className="cc-v3-wave-pill" aria-label="Voiceover playing">
+                          <span className="cc-v3-wave-bars" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                          Voiceover On
+                        </span>
+                      )}
+                      <span className="cc-v3-dur-pill">
+                        {formatTime(currentSec)} / {formatTime(audioDuration)}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Center Interactive Scene Canvas */}
@@ -407,7 +626,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                     {!isPlaying && currentSec === 0 ? (
                       <div className="cc-v3-poster-cta">
                         <div className="cc-v3-poster-card">
-                          <span className="cc-v3-poster-tag">6:00 AM · LIVE MARGIN BRIEF</span>
+                          <span className="cc-v3-poster-tag">6:00 AM · NARRATED WALKTHROUGH</span>
                           <strong>Sales: $6,420 · Prime Cost: 54.8%</strong>
                           <span className="cc-v3-poster-alert">
                             ⚠ Sysco Chicken Breast +11.4% (Inv #8841)
@@ -417,9 +636,9 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                           type="button"
                           onClick={handleTogglePlay}
                           className="cc-v3-play-hero-btn"
-                          aria-label="Play 50-second CashCall walkthrough"
+                          aria-label="Play narrated CashCall walkthrough with studio voiceover"
                         >
-                          ▶ Play 50s Walkthrough (0:50)
+                          ▶ Play Narrated Walkthrough ({formatTime(audioDuration)})
                         </button>
                       </div>
                     ) : activeBeat.id === "leak" ? (
@@ -483,48 +702,49 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                     )}
                   </div>
 
-                  {/* Live Closed Captions */}
-                  {showCaptions && (
-                    <div className="cc-v3-captions">{activeBeat.caption}</div>
-                  )}
+                  {showCaptions && <div className="cc-v3-captions">{activeBeat.caption}</div>}
                 </div>
               </div>
 
-              {/* Player Scrubber + Chapter Markers + Transcript Toggle */}
+              {/* Audio Scrubber, Sound Toggle, Chapter Markers & Script Drawer */}
               <div className="cc-v3-player-bar">
                 <div
                   role="slider"
                   aria-label="Explainer video timeline"
                   aria-valuemin={0}
-                  aria-valuemax={VIDEO_DURATION}
+                  aria-valuemax={Math.round(audioDuration)}
                   aria-valuenow={Math.floor(currentSec)}
                   tabIndex={0}
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                    setCurrentSec(Math.round(pct * VIDEO_DURATION));
+                    handleSeek(pct * audioDuration, true);
                   }}
                   className="cc-v3-scrubber"
                 >
                   <div
                     className="cc-v3-scrubber-fill"
-                    style={{ width: `${(currentSec / VIDEO_DURATION) * 100}%` }}
+                    style={{ width: `${Math.min(100, (currentSec / Math.max(1, audioDuration)) * 100)}%` }}
                   />
                 </div>
 
                 <div className="cc-v3-controls-row">
                   <div className="cc-v3-ctrl-group">
                     <button type="button" onClick={handleTogglePlay} className="cc-v3-ctrl-play">
-                      {isPlaying ? "❚❚ Pause" : currentSec >= VIDEO_DURATION ? "↻ Replay" : "▶ Play"}
+                      {isPlaying
+                        ? "❚❚ Pause"
+                        : currentSec >= audioDuration - 0.3
+                          ? "↻ Replay"
+                          : "▶ Play"}
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setCurrentSec(0);
-                        setIsPlaying(false);
-                      }}
-                      className="cc-v3-ctrl-btn"
+                      onClick={handleToggleMute}
+                      className={!isMuted ? "cc-v3-ctrl-btn cc-v3-ctrl-on" : "cc-v3-ctrl-btn"}
                     >
+                      {isMuted ? "🔇 Muted" : "🔊 Voice On"}
+                    </button>
+                    <button type="button" onClick={handleReset} className="cc-v3-ctrl-btn">
                       ↺ Reset
                     </button>
                     <button
@@ -541,7 +761,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                       <button
                         key={beat.id}
                         type="button"
-                        onClick={() => handleJumpBeat(beat.startSec)}
+                        onClick={() => handleSeek(beat.startSec, true)}
                         className={
                           activeBeat.id === beat.id
                             ? "cc-v3-chap-btn cc-v3-chap-active"
@@ -558,7 +778,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                     onClick={() => setShowStoryboard((s) => !s)}
                     className="cc-v3-ctrl-btn"
                   >
-                    {showStoryboard ? "Hide 50s Script" : "Read 50s Script & Shot List"}
+                    {showStoryboard ? "Hide Script" : "Read Full Script & Shot List"}
                   </button>
                 </div>
 
@@ -589,7 +809,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
         <section className="cc-v3-logos">
           <div className="cc-v3-wrap">
             <p className="cc-v3-logos-title">
-              CONNECTS WITH THE POS, VENDORS, PAYROLL &amp; ACCOUNTING TOOLS YOU ALREADY USE
+              NATIVE INTEGRATIONS INCLUDED ON EVERY PLAN — ZERO POS LOCK-IN
             </p>
             <div className="cc-v3-logo-row">
               {INTEGRATIONS.map((item) => (
@@ -602,63 +822,111 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
         </section>
 
-        {/* 5. THE PROBLEM VS. CASHCALL (3-CARD CONTRAST) */}
-        <section className="cc-v3-sec">
+        {/* 5. UNIQUE VALUE PROPOSITION — WHAT NO ONE ELSE GIVES YOU */}
+        <section id="why-cashcall" className="cc-v3-sec">
           <div className="cc-v3-wrap">
             <div className="cc-v3-sec-head">
-              <h2>Why 3–5% Restaurant Margins Quietly Disappear</h2>
-              <p>You work 70 hours a week—your numbers shouldn&apos;t arrive a month late.</p>
+              <span className="cc-v3-pill-sm">THE CASHCALL DIFFERENCE</span>
+              <h2>What CashCall Gives Restaurant Owners That No One Else Does</h2>
+              <p>
+                Enterprise-grade accounting precision, automated vendor recovery, and bank-level
+                data isolation—engineered for 1–50 unit operators at a fraction of legacy ERP cost.
+              </p>
             </div>
 
-            <div className="cc-v3-three-col">
-              {[
-                {
-                  painTitle: "Silent Vendor Price Creep",
-                  painDesc:
-                    "Broadliners swap pack sizes or bump chicken, oil, and paper 8–15% mid-month without a word.",
-                  fixTitle: "Instant Line-Item Alerts",
-                  fixDesc:
-                    "CashCall normalizes every invoice to $/lb and flags spikes over 3% at 6:00 AM so you dispute immediately."
-                },
-                {
-                  painTitle: "Labor & Sales Disconnect",
-                  painDesc:
-                    "DoorDash and UberEats fees inflate POS sales while Friday overtime quietly wrecks labor targets.",
-                  fixTitle: "True Net Sales + Burdened Labor",
-                  fixDesc:
-                    "Strips 3PD commissions, sales tax, and tips automatically—showing true daily prime cost in one view."
-                },
-                {
-                  painTitle: "30-Day-Late CPA P&Ls",
-                  painDesc:
-                    "Learning last month lost money on the 20th of next month is an autopsy, not control.",
-                  fixTitle: "Daily 6:00 AM Steering Wheel",
-                  fixDesc:
-                    "Wake up every morning to yesterday's exact profit picture—before the prep crew clocks in."
-                }
-              ].map((item) => (
-                <div key={item.painTitle} className="cc-v3-contrast-card">
-                  <div>
-                    <span className="cc-v3-badge-warn">⚠ The Old Way</span>
-                    <h3>{item.painTitle}</h3>
-                    <p>{item.painDesc}</p>
-                  </div>
-                  <div className="cc-v3-fix-box">
-                    <span className="cc-v3-badge-ok">✓ With CashCall</span>
-                    <strong>{item.fixTitle}</strong>
-                    <p>{item.fixDesc}</p>
-                  </div>
+            <div className="cc-v3-diff-grid">
+              {UNIQUE_VALUE_PILLARS.map((p) => (
+                <div key={p.title} className="cc-v3-diff-card">
+                  <span className="cc-v3-diff-kicker">{p.kicker}</span>
+                  <h3>{p.title}</h3>
+                  <p>{p.desc}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 6. HOW IT WORKS IN 3 STEPS */}
-        <section id="how-it-works" className="cc-v3-sec cc-v3-sec-tint">
+        {/* 6. COMPETITOR FEATURE & PRICING COMPARISON MATRIX */}
+        <section id="compare" className="cc-v3-sec cc-v3-sec-tint">
           <div className="cc-v3-wrap">
             <div className="cc-v3-sec-head">
-              <h2>Up and Running in 3 Simple Steps</h2>
+              <span className="cc-v3-pill-sm">SIDE-BY-SIDE FEATURE &amp; PRICING MATRIX</span>
+              <h2>Enterprise Capabilities at a Fraction of Legacy ERP Pricing</h2>
+              <p>
+                Compare every capability and monthly per-location price side-by-side against
+                Restaurant365, MarginEdge, Toast xtraCHEF, and manual spreadsheets.
+              </p>
+            </div>
+
+            <div className="cc-v3-matrix-wrap">
+              <table className="cc-v3-matrix">
+                <thead>
+                  <tr>
+                    <th>Capability / Commercial Term</th>
+                    <th className="cc-v3-col-win">
+                      ⚡ CashCall v2
+                      <small>Best Value · All-In</small>
+                    </th>
+                    <th>
+                      Restaurant365
+                      <small>Enterprise ERP</small>
+                    </th>
+                    <th>
+                      MarginEdge
+                      <small>Mid-Market Back-Office</small>
+                    </th>
+                    <th>
+                      Toast xtraCHEF
+                      <small>POS-Locked Add-On</small>
+                    </th>
+                    <th>
+                      Spreadsheets + CPA
+                      <small>Status Quo</small>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPETITOR_MATRIX.map((row) => (
+                    <tr key={row.capability} className={row.highlight ? "cc-v3-row-hl" : ""}>
+                      <td className="cc-v3-cap-col">
+                        <strong>{row.capability}</strong>
+                      </td>
+                      <td className="cc-v3-col-win-cell">
+                        <strong>{row.cashcall}</strong>
+                      </td>
+                      <td>{row.r365}</td>
+                      <td>{row.marginedge}</td>
+                      <td>{row.xtrachef}</td>
+                      <td>{row.spreadsheets}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Concrete Software Savings Callout */}
+            <div className="cc-v3-matrix-callout">
+              <div>
+                <span className="cc-v3-pill-sm">REAL MULTI-UNIT MATH</span>
+                <h3>A 5-Store Group Saves $18,000+ / Year on Software Fees Alone</h3>
+                <p>
+                  5 locations on CashCall Core cost <strong>$8,940/yr</strong> ($149/store/mo) vs.{" "}
+                  <strong>$27,000–$36,000/yr</strong> on Restaurant365—before recovering a single
+                  dollar of vendor overcharges or Dining Alliance GPO rebates.
+                </p>
+              </div>
+              <Link href="/sandbox" className="cc-v3-btn-primary">
+                Inspect Live Demo →
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. HOW IT WORKS IN 3 STEPS */}
+        <section id="how-it-works" className="cc-v3-sec">
+          <div className="cc-v3-wrap">
+            <div className="cc-v3-sec-head">
+              <h2>Up and Running in 3 Simple Steps — Zero ERP Homework</h2>
               <p>Zero spreadsheets. Zero recipe building. Built for busy owners on their phone.</p>
             </div>
 
@@ -672,7 +940,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                 {
                   step: "STEP 02",
                   title: "Connect POS & Payroll",
-                  desc: "Link Toast, Clover, or Square plus ADP, Gusto, or QuickBooks Payroll in under 5 minutes. We backfill 60–90 days automatically."
+                  desc: "Link Toast, Clover, Square, or Maghil plus ADP, Gusto, or QuickBooks Payroll in under 5 minutes. We backfill 60–90 days automatically."
                 },
                 {
                   step: "STEP 03",
@@ -690,29 +958,31 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
         </section>
 
-        {/* 7. CORE FEATURES BENTO GRID */}
-        <section className="cc-v3-sec">
+        {/* 8. CORE FEATURES BENTO GRID */}
+        <section className="cc-v3-sec cc-v3-sec-tint">
           <div className="cc-v3-wrap">
             <div className="cc-v3-sec-head">
-              <h2>Everything You Need to Protect Every Store&apos;s Bottom Line</h2>
+              <h2>One Unified Financial OS Replacing 5 Disconnected Tools</h2>
             </div>
 
             <div className="cc-v3-bento">
               <div className="cc-v3-bento-card cc-v3-span-3">
                 <span className="cc-v3-bento-tag cc-v3-tag-amber">Price Radar</span>
-                <h3>Invoice Price-Creep Radar</h3>
+                <h3>Invoice Price-Creep Radar &amp; Short-Pay Recovery</h3>
                 <p>
                   Catches pack-size shrinkflation, hidden fuel surcharges, and line-item price jumps
-                  across every broadliner—and fires 1-tap vendor credit requests with cropped proof.
+                  across every broadliner—firing 1-tap vendor credit requests and holding AP payment
+                  until the credit memo lands.
                 </p>
               </div>
 
               <div className="cc-v3-bento-card cc-v3-span-3">
                 <span className="cc-v3-bento-tag">Command Center</span>
-                <h3>Live Prime-Cost Command Center</h3>
+                <h3>Multi-Store Prime-Cost Command Center</h3>
                 <p>
-                  Compare 1 store or 35 locations side-by-side on your phone. Track True Net Sales,
-                  Mode B Key-Item Food Cost, and Overtime Burdened Labor reconciled to the exact cent.
+                  Compare 1 store or 35 locations side-by-side on your phone. Track True Net Sales
+                  (stripped of 3PD commissions, tax &amp; tips), Mode B Key-Item CoGS, and Overtime
+                  Burdened Labor reconciled to the exact cent.
                 </p>
               </div>
 
@@ -727,10 +997,10 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
 
               <div className="cc-v3-bento-card cc-v3-span-2">
                 <span className="cc-v3-bento-tag">Document Vault</span>
-                <h3>Smart SHA-256 Document Vault</h3>
+                <h3>Smart SHA-256 Vault + 2-Way QBO</h3>
                 <p>
-                  Searchable, duplicate-blocked invoice &amp; compliance archive that prevents
-                  double-counted bills and syncs cleanly two-way with QuickBooks Online and Xero.
+                  Searchable, duplicate-blocked invoice &amp; compliance archive that pushes
+                  balanced double-entry sales JEs, bills, and vendor credits to QuickBooks &amp; Xero.
                 </p>
               </div>
 
@@ -738,9 +1008,9 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                 <span className="cc-v3-bento-tag cc-v3-tag-solid">Bank-Grade Privacy</span>
                 <h3>Isolated Per-Tenant Vault</h3>
                 <p>
-                  Your restaurant runs in its own dedicated database silo encrypted with a
+                  Your restaurant runs inside its own dedicated database silo encrypted with a
                   per-tenant AES-256 AWS KMS key (~${infraCostMonthlyUsd}/store/mo architecture) and
-                  strict Owner / GM / Chef permissions.
+                  strict Owner / GM / Chef role permissions.
                 </p>
                 <Link href="/security" className="cc-v3-inline-link">
                   Inspect Security Architecture →
@@ -750,21 +1020,21 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
         </section>
 
-        {/* 8. INTERACTIVE SAVINGS CALCULATOR + SIMPLE PRICING */}
-        <section id="pricing" className="cc-v3-sec cc-v3-sec-tint">
+        {/* 9. INTERACTIVE SAVINGS CALCULATOR + SIMPLE PRICING */}
+        <section id="pricing" className="cc-v3-sec">
           <div className="cc-v3-wrap">
             <div className="cc-v3-sec-head">
-              <h2>Simple Pricing That Pays for Itself in Week One</h2>
+              <h2>Transparent Pricing That Pays for Itself in Week One</h2>
               <p>
-                Every tier includes POS sync, Payroll sync, QuickBooks/Xero sync, and 6:00 AM
-                morning briefs—never paywalled.
+                Every tier includes isolated database security, POS &amp; Payroll sync, 2-way
+                QuickBooks/Xero sync, and 6:00 AM daily profit briefs.
               </p>
             </div>
 
             {/* Interactive Food-Spend Savings Calculator */}
             <div className="cc-v3-calc">
               <div className="cc-v3-calc-inputs">
-                <span className="cc-v3-pill-sm">INTERACTIVE MARGIN RECOVERY CALCULATOR</span>
+                <span className="cc-v3-pill-sm">INTERACTIVE MARGIN &amp; ERP SAVINGS CALCULATOR</span>
 
                 <div className="cc-v3-slider-block">
                   <div className="cc-v3-slider-head">
@@ -813,8 +1083,10 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                   <span>/mo</span>
                 </div>
                 <p>
-                  That&apos;s <strong>${annualSavings.toLocaleString()}/year</strong> back in your
-                  margin—roughly <strong>{roiMultiple}×</strong> your Core plan cost.
+                  <strong>${annualSavings.toLocaleString()}/yr</strong> recovered margin (~
+                  <strong>{roiMultiple}×</strong> ROI) — plus{" "}
+                  <strong>${softwareAnnualSavings.toLocaleString()}/yr</strong> saved in software
+                  fees vs. legacy ERPs.
                 </p>
                 <Link href="/sandbox" className="cc-v3-btn-primary cc-v3-btn-full">
                   See Your Numbers in Live Demo →
@@ -889,11 +1161,11 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
         </section>
 
-        {/* 9. OPERATOR FAQ & FINAL CONVERSION BANNER */}
-        <section className="cc-v3-sec">
+        {/* 10. OPERATOR FAQ & FINAL CONVERSION BANNER */}
+        <section className="cc-v3-sec cc-v3-sec-tint">
           <div className="cc-v3-wrap cc-v3-narrow">
             <div className="cc-v3-sec-head">
-              <h2>Questions Restaurant Owners Ask First</h2>
+              <h2>Questions Restaurant Owners &amp; CPAs Ask First</h2>
             </div>
 
             <div className="cc-v3-faq-list">

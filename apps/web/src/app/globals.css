@@ -2739,3 +2739,226 @@ a:hover {
     padding: 32px 20px;
   }
 }
+
+
+/* ============================================================================
+   Studio Voiceover Waveform, Unmatched Value Pillars & Competitor Matrix
+   ============================================================================ */
+
+.cc-v3-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-v3-wave-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cc-v3-wave-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.cc-v3-wave-bars i {
+  display: block;
+  width: 2.5px;
+  background: #34d399;
+  border-radius: 2px;
+  animation: ccWavePulse 0.85s ease-in-out infinite;
+}
+
+.cc-v3-wave-bars i:nth-child(1) {
+  height: 5px;
+  animation-delay: 0s;
+}
+.cc-v3-wave-bars i:nth-child(2) {
+  height: 11px;
+  animation-delay: 0.15s;
+}
+.cc-v3-wave-bars i:nth-child(3) {
+  height: 7px;
+  animation-delay: 0.3s;
+}
+.cc-v3-wave-bars i:nth-child(4) {
+  height: 10px;
+  animation-delay: 0.45s;
+}
+
+@keyframes ccWavePulse {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1.1);
+  }
+}
+
+/* 4-Card Unique Value Proposition Grid */
+.cc-v3-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.cc-v3-diff-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+
+.cc-v3-diff-kicker {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.cc-v3-diff-card h3 {
+  margin: 0 0 8px 0;
+  font-size: 20px;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.cc-v3-diff-card p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #475569;
+}
+
+/* Institutional Competitor Comparison Matrix */
+.cc-v3-matrix-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 20px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.07);
+}
+
+.cc-v3-matrix {
+  width: 100%;
+  min-width: 840px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.cc-v3-matrix th {
+  text-align: left;
+  padding: 16px 14px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 13.5px;
+  border-bottom: 2px solid #1e293b;
+  vertical-align: top;
+}
+
+.cc-v3-matrix th small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.cc-v3-col-win {
+  background: #064e3b !important;
+  color: #ffffff !important;
+  border-left: 2px solid #10b981;
+  border-right: 2px solid #10b981;
+}
+
+.cc-v3-col-win small {
+  color: #6ee7b7 !important;
+}
+
+.cc-v3-matrix td {
+  padding: 13px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #475569;
+  vertical-align: middle;
+}
+
+.cc-v3-matrix tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.cc-v3-cap-col {
+  color: #0f172a !important;
+  min-width: 220px;
+}
+
+.cc-v3-col-win-cell {
+  background: #ecfdf5 !important;
+  color: #065f46 !important;
+  border-left: 2px solid #10b981;
+  border-right: 2px solid #10b981;
+  font-weight: 700;
+}
+
+.cc-v3-row-hl td {
+  background: #f1f5f9 !important;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cc-v3-row-hl .cc-v3-col-win-cell {
+  background: #d1fae5 !important;
+  color: #064e3b !important;
+  font-size: 14px;
+}
+
+.cc-v3-matrix-callout {
+  margin-top: 22px;
+  background: #ffffff;
+  border: 1px solid #a7f3d0;
+  border-radius: 18px;
+  padding: 22px 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.cc-v3-matrix-callout h3 {
+  margin: 8px 0 6px 0;
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.cc-v3-matrix-callout p {
+  margin: 0;
+  font-size: 14px;
+  color: #475569;
+  max-width: 680px;
+}
+
+@media (max-width: 900px) {
+  .cc-v3-diff-grid {
+    grid-template-columns: 1fr;
+  }
+}
