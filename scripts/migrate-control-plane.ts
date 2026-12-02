@@ -202,6 +202,14 @@ async function main(): Promise<void> {
     }
   }
 
+  // Pin search_path on tenant_hbk PL/pgSQL trigger functions so inserts from any session resolve tenant_hbk.accounting_periods
+  await sql.query(
+    "ALTER FUNCTION tenant_hbk.enforce_open_accounting_period() SET search_path = tenant_hbk, public"
+  );
+  await sql.query(
+    "ALTER FUNCTION tenant_hbk.app_can_access_location(TEXT) SET search_path = tenant_hbk, public"
+  );
+
   // 3. Seed HBK Canary Tenant #1 in Control Plane (idempotent)
   await sql`
     INSERT INTO public.tenants (
