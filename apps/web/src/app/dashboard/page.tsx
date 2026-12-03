@@ -61,7 +61,7 @@ export default async function DashboardPage() {
 
       <TrialBannerAndOnboarding />
 
-      <HbkLocationDashboard />
+      <HbkLocationDashboard tenantSlug={session.tenantSlug} isCanaryHbk={isCanaryHbk} />
 
       {isCanaryHbk && (
         <>
