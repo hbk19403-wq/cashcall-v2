@@ -111,6 +111,7 @@ describe("Stripe Payment Gateway & Daily Owner Profit / Gross Margin % Digest", 
     expect(classifyPath("/api/billing/portal")).toBe("protected-api");
     expect(classifyPath("/api/notifications/digest-preview")).toBe("protected-api");
     expect(classifyPath("/api/webhooks/stripe")).toBe("webhook");
+    expect(classifyPath("/partners")).toBe("public");
   });
 
   it("enforces Priority 1 tenant silo schema safety, AES-256-GCM envelope sealing, 17 FORCE RLS tables & rate limiting", async () => {

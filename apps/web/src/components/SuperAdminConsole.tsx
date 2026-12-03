@@ -471,6 +471,52 @@ export function SuperAdminConsole({
             </div>
           </div>
 
+          <div className="cc-card" style={{ borderColor: "#10b981", background: "#042f2e" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <span className="cc-badge cc-badge-ok">PRIORITY 2 MILESTONE · FIRST 50 PAYING ROOFTOPS</span>
+                <h3 style={{ margin: "6px 0 2px 0" }}>
+                  {overview.kpis.payingLocations} / 50 Paying Rooftops · ${overview.kpis.saasMrrUsd.toLocaleString()} / $9,000 MRR
+                </h3>
+                <div style={{ fontSize: 12.5, color: "#a7f3d0" }}>
+                  Pipeline: {overview.kpis.trialLocations} active trial rooftops ($
+                  {(overview.finance?.ar.trialConversionPipelineArUsd ?? 0).toLocaleString()}/mo
+                  projected) · {overview.finance?.subscribedClients.pendingTrialRequests ?? 0} pending approvals
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="cc-btn-print"
+                  style={{ fontSize: 12 }}
+                  onClick={() => {
+                    const url = `${window.location.origin}/partners`;
+                    void window.navigator.clipboard?.writeText(url);
+                    setNotice(`Copied CPA Partner Wholesale link (${url}) to clipboard.`);
+                  }}
+                >
+                  Copy /partners CPA Link
+                </button>
+                <button
+                  type="button"
+                  className="cc-btn-primary"
+                  style={{ fontSize: 12 }}
+                  onClick={() => setTab("invites")}
+                >
+                  Approve Pending Clients →
+                </button>
+              </div>
+            </div>
+            <div className="cc-bar-track" style={{ marginTop: 10 }}>
+              <div
+                className="cc-bar-fill"
+                style={{
+                  width: `${Math.min(100, Math.max(4, Math.round((overview.kpis.payingLocations / 50) * 100)))}%`
+                }}
+              />
+            </div>
+          </div>
+
           <div className="cc-card">
             <h3 style={{ marginTop: 0 }}>Platform AR, AP, Stripe Payments &amp; Subscribed Clients Snapshot</h3>
             <div className="cc-grid" style={{ marginBottom: 12 }}>
@@ -1009,8 +1055,33 @@ export function SuperAdminConsole({
               <div style={{ background: "#064e3b", padding: 12, borderRadius: 8, marginTop: 10 }}>
                 <strong>One-Time Magic Invite Links (Copy Now):</strong>
                 {mintedLinks.map((m) => (
-                  <div key={m.email} style={{ marginTop: 6, fontSize: 12, wordBreak: "break-all" }}>
-                    <strong>{m.email}:</strong> <code>{m.magicLink}</code>
+                  <div
+                    key={m.email}
+                    style={{
+                      marginTop: 8,
+                      fontSize: 12,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 8
+                    }}
+                  >
+                    <div style={{ wordBreak: "break-all" }}>
+                      <strong>{m.email}:</strong> <code>{m.magicLink}</code>
+                    </div>
+                    <button
+                      type="button"
+                      className="cc-btn-print"
+                      style={{ fontSize: 11, padding: "4px 8px" }}
+                      onClick={() => {
+                        const waText = `Your private CashCall 30-day free trial invite is ready ($0.00 due today, cancel anytime in 1 click):\n\n${m.magicLink}\n\nActivate in 2 minutes to turn on your 6:00 AM daily profit & Gross Margin % brief.`;
+                        void window.navigator.clipboard?.writeText(waText);
+                        setNotice(`Copied ready-to-send WhatsApp/SMS invite message for ${m.email}!`);
+                      }}
+                    >
+                      Copy WhatsApp Invite
+                    </button>
                   </div>
                 ))}
               </div>

@@ -425,6 +425,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
             <a href="#compare">Compare vs. ERPs</a>
             <a href="#security-trust">Privacy &amp; Vault</a>
             <a href="#pricing">Pricing</a>
+            <Link href="/partners">CPA Partners</Link>
             <Link href="/investors">Investors</Link>
           </nav>
 
@@ -1232,6 +1233,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           </div>
           <div className="cc-v3-footer-links">
             <Link href="/sandbox">Live Sandbox</Link>
+            <Link href="/partners">CPA Partners ($119/loc)</Link>
             <Link href="/pricing">Pricing</Link>
             <Link href="/investors">Investors</Link>
             <Link href="/security">Security</Link>

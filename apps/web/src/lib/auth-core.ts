@@ -270,7 +270,7 @@ export function buildOtpAuthUri(email: string, secretBase32: string, issuer = "C
 
 /** Marketing and legal pages anyone may read. Exact matches only. */
 const PUBLIC_PAGES: readonly string[] = [
-  "/", "/login", "/signup", "/setup", "/pricing", "/security", "/privacy", "/terms", "/dpa",
+  "/", "/login", "/signup", "/setup", "/pricing", "/partners", "/security", "/privacy", "/terms", "/dpa",
   "/investors", "/audit-free", "/sandbox"
 ];
 
