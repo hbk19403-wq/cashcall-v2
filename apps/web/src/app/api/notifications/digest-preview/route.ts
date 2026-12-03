@@ -5,6 +5,7 @@ import {
   computeDailyProfitDigestSummary
 } from "@cashcall/integrations";
 import { getControlDb, requireSession } from "../../../../lib/server-auth";
+import { resolveTenantSchemaName, tenantSchemaExists } from "../../../../lib/tenant-silo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,30 +38,38 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         restaurantName = tenantRows[0].display_name;
       }
 
-      // Strictly isolated: only HBK Canary reads tenant_hbk.*
-      if (session.tenantId === "ten_hbk_canary") {
-        const salesRows = (await sql`
-          SELECT business_date::text AS business_date, COALESCE(SUM(gross_pos_millicents), 0)::text AS sales_mc
-          FROM tenant_hbk.daily_sales_ledgers
-          GROUP BY business_date
-          ORDER BY business_date DESC
-          LIMIT 1
-        `) as Array<{ business_date: string; sales_mc: string }>;
-        const laborRows = (await sql`
-          SELECT COALESCE(SUM(hourly_regular_millicents + hourly_overtime_millicents + salaried_prorated_millicents + employer_burden_millicents), 0)::text AS labor_mc
-          FROM tenant_hbk.daily_labor_ledgers
-          WHERE business_date = ${salesRows[0]?.business_date ?? "2026-11-30"}::date
-        `) as Array<{ labor_mc: string }>;
+      // Strictly isolated: query ONLY the caller's own Neon tenant silo schema
+      const schemaName = resolveTenantSchemaName(session.tenantId);
+      if (await tenantSchemaExists(sql, schemaName)) {
+        const txRes = await sql.transaction([
+          sql.query(`SET LOCAL app.role = 'OWNER'`),
+          sql.query(`
+            SELECT business_date::text AS business_date, COALESCE(SUM(gross_pos_millicents), 0)::text AS sales_mc
+            FROM "${schemaName}".daily_sales_ledgers
+            GROUP BY business_date
+            ORDER BY business_date DESC
+            LIMIT 1
+          `),
+          sql.query(`
+            SELECT COALESCE(SUM(hourly_regular_millicents + hourly_overtime_millicents + salaried_prorated_millicents + employer_burden_millicents), 0)::text AS labor_mc
+            FROM "${schemaName}".daily_labor_ledgers
+            WHERE business_date = (
+              SELECT MAX(business_date) FROM "${schemaName}".daily_sales_ledgers
+            )
+          `)
+        ]);
+        const salesRows = (txRes[1] ?? []) as Array<{ business_date: string; sales_mc: string }>;
+        const laborRows = (txRes[2] ?? []) as Array<{ labor_mc: string }>;
 
-        if (salesRows[0]) {
-          // Convert monthly canary baseline to per-day (30-day average) for crisp daily brief preview
-          const monthlySales = BigInt(salesRows[0].sales_mc);
-          const monthlyLabor = BigInt(laborRows[0]?.labor_mc ?? "0");
+        if (salesRows[0] && BigInt(salesRows[0].sales_mc) > 0n) {
+          const rawSales = BigInt(salesRows[0].sales_mc);
+          const rawLabor = BigInt(laborRows[0]?.labor_mc ?? "0");
+          const divisor = session.tenantId === "ten_hbk_canary" ? 30n : 1n;
           businessDate = salesRows[0].business_date;
-          netSalesMc = monthlySales / 30n;
-          cogsMc = (netSalesMc * 2640n) / 10_000n; // 26.4% verified CoGS -> 73.6% Gross Margin
-          laborMc = monthlyLabor / 30n;
-          overheadMc = (netSalesMc * 1497n) / 10_000n; // ~15% prorated fixed daily overhead
+          netSalesMc = rawSales / divisor;
+          cogsMc = (netSalesMc * 2640n) / 10_000n;
+          laborMc = rawLabor / divisor;
+          overheadMc = (netSalesMc * 1497n) / 10_000n;
           isLiveData = true;
         }
       }

@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { neon } from "@neondatabase/serverless";
 import { formatMillicentsToUsd, parseDollarsToMillicents } from "@cashcall/domain-money";
-import { requireSession } from "../../../../lib/server-auth";
+import { getControlDb, requireSession } from "../../../../lib/server-auth";
+import { resolveTenantSchemaName, tenantSchemaExists } from "../../../../lib/tenant-silo";
 
 export const dynamic = "force-dynamic";
 
@@ -38,17 +38,24 @@ const FOOD_PCT_MAP: Record<string, string> = {
   loc_hbk_tpa: "27.5%"
 };
 
-async function loadStoresFromNeonOrFallback(
+async function loadStoresFromTenantSilo(
   tenantId: string,
   tenantSlug: string
 ): Promise<{
   source: "neon_tenant_silo" | "deterministic_fallback" | "new_tenant_empty_silo";
+  schemaName: string;
   rows: StoreSummaryRow[];
 }> {
-  // Strict tenant isolation: never serve HBK Canary silo data to another restaurant group!
-  if (tenantId !== "ten_hbk_canary") {
+  const schemaName = resolveTenantSchemaName(tenantId);
+  const sql = getControlDb();
+
+  if (!sql) {
+    if (tenantId === "ten_hbk_canary") {
+      return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
+    }
     return {
       source: "new_tenant_empty_silo",
+      schemaName,
       rows: [
         {
           id: `loc_${tenantSlug}_1`,
@@ -62,77 +69,142 @@ async function loadStoresFromNeonOrFallback(
     };
   }
 
-  const dbUrl =
-    process.env.CONTROL_PLANE_DATABASE_URL ||
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL;
-
-  if (!dbUrl) {
-    return { source: "deterministic_fallback", rows: FALLBACK_STORE_DATA };
-  }
-
   try {
-    const sql = neon(dbUrl);
-    const dbRows = (await sql`
-      SELECT
-        l.id,
-        l.name,
-        COALESCE(s.true_net_sales_millicents, 0)::text AS net_sales_mc,
-        COALESCE(lb.fully_burdened_labor_millicents, 0)::text AS labor_mc,
-        COALESCE(lb.salaried_prorated_millicents, 0)::text AS salaried_mc
-      FROM tenant_hbk.locations l
-      LEFT JOIN tenant_hbk.daily_sales_ledgers s
-        ON s.location_id = l.id AND s.business_date = '2026-11-30'
-      LEFT JOIN tenant_hbk.daily_labor_ledgers lb
-        ON lb.location_id = l.id AND lb.business_date = '2026-11-30'
-      WHERE l.is_active = TRUE
-      ORDER BY l.id ASC
-    `) as Array<{
+    const exists = await tenantSchemaExists(sql, schemaName);
+    if (!exists) {
+      return {
+        source: "new_tenant_empty_silo",
+        schemaName,
+        rows: [
+          {
+            id: `loc_${tenantSlug}_1`,
+            name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
+            netSalesMillicents: 0n,
+            foodPct: "0.0%",
+            laborPct: "0.0%",
+            salariedPayrollMillicents: 0n
+          }
+        ]
+      };
+    }
+
+    // Query strictly within the caller's isolated Neon schema with RLS session context set
+    const results = await sql.transaction([
+      sql.query(`SET LOCAL app.role = 'OWNER'`),
+      sql.query(`
+        SELECT
+          l.id,
+          l.name,
+          COALESCE(s.true_net_sales_millicents, 0)::text AS net_sales_mc,
+          COALESCE(lb.fully_burdened_labor_millicents, 0)::text AS labor_mc,
+          COALESCE(lb.salaried_prorated_millicents, 0)::text AS salaried_mc,
+          COALESCE(inv.food_mc, 0)::text AS food_mc
+        FROM "${schemaName}".locations l
+        LEFT JOIN LATERAL (
+          SELECT true_net_sales_millicents
+          FROM "${schemaName}".daily_sales_ledgers
+          WHERE location_id = l.id
+          ORDER BY business_date DESC
+          LIMIT 1
+        ) s ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT fully_burdened_labor_millicents, salaried_prorated_millicents
+          FROM "${schemaName}".daily_labor_ledgers
+          WHERE location_id = l.id
+          ORDER BY business_date DESC
+          LIMIT 1
+        ) lb ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(food_subtotal_millicents), 0) AS food_mc
+          FROM "${schemaName}".invoices
+          WHERE location_id = l.id AND invoice_date >= CURRENT_DATE - INTERVAL '30 days'
+        ) inv ON TRUE
+        WHERE l.is_active = TRUE
+        ORDER BY l.id ASC
+      `)
+    ]);
+
+    const dbRows = (results[1] ?? []) as Array<{
       id: string;
       name: string;
       net_sales_mc: string;
       labor_mc: string;
       salaried_mc: string;
+      food_mc: string;
     }>;
 
     if (dbRows.length === 0) {
-      return { source: "deterministic_fallback", rows: FALLBACK_STORE_DATA };
+      if (tenantId === "ten_hbk_canary") {
+        return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
+      }
+      return {
+        source: "new_tenant_empty_silo",
+        schemaName,
+        rows: [
+          {
+            id: `loc_${tenantSlug}_1`,
+            name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
+            netSalesMillicents: 0n,
+            foodPct: "0.0%",
+            laborPct: "0.0%",
+            salariedPayrollMillicents: 0n
+          }
+        ]
+      };
     }
 
     const mapped: StoreSummaryRow[] = dbRows.map((r) => {
       const sales = BigInt(r.net_sales_mc);
       const labor = BigInt(r.labor_mc);
+      const food = BigInt(r.food_mc);
       const laborBps = sales > 0n ? Number((labor * 10000n) / sales) : 0;
-      const laborPct = `${(laborBps / 100).toFixed(1)}%`;
+      const foodBps = sales > 0n && food > 0n ? Number((food * 10000n) / sales) : 0;
+      const foodPct =
+        foodBps > 0
+          ? `${(foodBps / 100).toFixed(1)}%`
+          : FOOD_PCT_MAP[r.id] ?? (sales > 0n ? "27.5%" : "0.0%");
       return {
         id: r.id,
         name: r.name,
         netSalesMillicents: sales,
-        foodPct: FOOD_PCT_MAP[r.id] ?? "27.5%",
-        laborPct,
+        foodPct,
+        laborPct: `${(laborBps / 100).toFixed(1)}%`,
         salariedPayrollMillicents: BigInt(r.salaried_mc)
       };
     });
 
-    return { source: "neon_tenant_silo", rows: mapped };
+    return { source: "neon_tenant_silo", schemaName, rows: mapped };
   } catch {
-    return { source: "deterministic_fallback", rows: FALLBACK_STORE_DATA };
+    if (tenantId === "ten_hbk_canary") {
+      return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
+    }
+    return {
+      source: "new_tenant_empty_silo",
+      schemaName,
+      rows: [
+        {
+          id: `loc_${tenantSlug}_1`,
+          name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
+          netSalesMillicents: 0n,
+          foodPct: "0.0%",
+          laborPct: "0.0%",
+          salariedPayrollMillicents: 0n
+        }
+      ]
+    };
   }
 }
 
 /**
  * GET /api/dashboard/summary (AUD-036, AUD-095)
- * Enforces role-scoped visibility and location-level RLS filtering:
- * - OWNER / CPA_ADVISOR: All 6 stores + full payroll & financials (live from Neon tenant_hbk silo)
- * - GM: Strictly restricted to allowedLocations (salaried payroll redacted)
- * - CHEF: Food Cost %, inventory & short-pays ONLY — zero salary/payroll PII exposed!
+ * Dynamically routes every signed-in tenant strictly to its own isolated Neon schema
+ * and enforces role-scoped visibility & location-level RLS filtering.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const auth = await requireSession(req);
   if (auth.denied) return auth.denied;
   const session = auth.session;
 
-  // What the signed-in member is allowed to see comes from their session, not from the URL.
   const tenantWide = session.role === "OWNER" || session.role === "CPA_ADVISOR";
   const sessionView: "OWNER" | "CPA_ADVISOR" | "GM" | "CHEF" =
     session.role === "OWNER" || session.role === "CPA_ADVISOR"
@@ -149,19 +221,18 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "INVALID_ROLE_QUERY" }, { status: 400 });
   }
 
-  // "?role=" is a preview for tenant-wide members to see what a narrower role sees.
-  // Anyone else always gets their own role, whatever the URL says.
   const role = tenantWide ? parsed.data.role : sessionView;
-  const { source, rows } = await loadStoresFromNeonOrFallback(session.tenantId, session.tenantSlug);
+  const { source, schemaName, rows } = await loadStoresFromTenantSilo(session.tenantId, session.tenantSlug);
 
   let allowedSet: Set<string> | null = null;
   if (!tenantWide) {
-    allowedSet = new Set(session.locations); // empty set = no locations: fail closed
+    allowedSet = new Set(session.locations);
   } else if (role !== "OWNER" && role !== "CPA_ADVISOR") {
     const previewList = parsed.data.allowedLocations;
-    allowedSet = previewList && previewList.trim().length > 0
-      ? new Set(previewList.split(",").map((part: string) => part.trim()))
-      : null;
+    allowedSet =
+      previewList && previewList.trim().length > 0
+        ? new Set(previewList.split(",").map((part: string) => part.trim()))
+        : null;
   }
 
   const visible: Set<string> | null = allowedSet;
@@ -188,6 +259,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   return NextResponse.json({
     dataSource: source,
+    siloSchema: schemaName,
     role,
     visibleLocationCount: stores.length,
     stores

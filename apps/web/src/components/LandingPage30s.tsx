@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { TrustVaultSection } from "./TrustVaultSection";
 
 export interface PricingTierView {
   readonly code: string;
@@ -422,6 +423,7 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
               🔊 Watch 1-Min Video
             </a>
             <a href="#compare">Compare vs. ERPs</a>
+            <a href="#security-trust">Privacy &amp; Vault</a>
             <a href="#pricing">Pricing</a>
             <Link href="/investors">Investors</Link>
           </nav>
@@ -1155,14 +1157,14 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                     </div>
 
                     <Link
-                      href="/audit-free"
+                      href="/signup"
                       className={
                         tier.popular
                           ? "cc-v3-btn-primary cc-v3-btn-full"
                           : "cc-v3-btn-secondary cc-v3-btn-full"
                       }
                     >
-                      Start 14-Day Free Trial →
+                      Request 30-Day Free Trial →
                     </Link>
                   </div>
                 );
@@ -1170,6 +1172,9 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
             </div>
           </div>
         </section>
+
+        {/* 9B. LAYMAN-FRIENDLY SECURITY & PRIVACY PROMISE ("YOUR NUMBERS STAY YOURS") */}
+        <TrustVaultSection />
 
         {/* 10. OPERATOR FAQ & FINAL CONVERSION BANNER */}
         <section className="cc-v3-sec cc-v3-sec-tint">

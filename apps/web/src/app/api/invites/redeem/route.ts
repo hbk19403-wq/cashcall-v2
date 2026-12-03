@@ -24,6 +24,11 @@ import {
   isStripeConfigured,
   type PaidPlanCode
 } from "../../../../lib/stripe";
+import {
+  provisionTenantSiloSchema,
+  resolveTenantSchemaName,
+  sealTenantEnvelope
+} from "../../../../lib/tenant-silo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -204,11 +209,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const trialDays = Math.max(7, Math.min(90, Number(inv.trial_days || 30)));
     const trialEndsAt = new Date(Date.now() + trialDays * 24 * 3600 * 1000).toISOString();
 
-    // 2. Provision isolated tenant + per-tenant KMS envelope record + 30-day full-access subscription
+    // 2. Provision isolated tenant + real AES-256-GCM DEK envelope + 40-table Neon silo + 30-day trial subscription
+    let provisionedSchemaName = resolveTenantSchemaName(tenantId);
+    let seededLocations = 0;
     if (!inv.tenant_id) {
       const inboundToken = crypto.randomBytes(10).toString("hex");
-      const s3Bucket = process.env["AWS_S3_VAULT_BUCKET"] || "cashcall-vault-prod";
-      const kmsArn = process.env["AWS_KMS_KEY_ARN"] || "arn:aws:kms:us-east-2:005235464521:alias/cashcall-prod-tenant-master";
+      const s3Bucket = process.env["AWS_S3_VAULT_BUCKET"] || "cashcall-vault-prod-005235464521";
+      const envelope = sealTenantEnvelope({
+        tenantId,
+        schemaName: provisionedSchemaName,
+        masterSecret: secret
+      });
 
       await sql`
         INSERT INTO tenants (
@@ -220,21 +231,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         )
       `;
 
-      // Record per-tenant wrapped DEK envelope metadata in tenant_databases
-      const wrappedDekPlaceholder = crypto.randomBytes(32).toString("hex");
-      const ivHex = crypto.randomBytes(12).toString("hex");
-      const tagHex = crypto.randomBytes(16).toString("hex");
+      // Record per-tenant AES-256-GCM wrapped DEK + encrypted silo routing envelope in tenant_databases
       await sql`
         INSERT INTO tenant_databases (
           tenant_id, neon_project_id, neon_branch_id, neon_region,
           encrypted_conn_url, conn_url_iv, conn_url_auth_tag,
           wrapped_dek, kms_key_arn, schema_version, migration_ring
         ) VALUES (
-          ${tenantId}, ${`cc-silo-${tenantId}`}, 'br-main', 'aws-us-east-2',
-          decode(${wrappedDekPlaceholder}, 'hex'), decode(${ivHex}, 'hex'), decode(${tagHex}, 'hex'),
-          decode(${wrappedDekPlaceholder}, 'hex'), ${kmsArn}, 1, 2
+          ${tenantId}, ${`cc-silo-${provisionedSchemaName}`}, 'br-main', 'aws-us-east-2',
+          decode(${envelope.encryptedConnHex}, 'hex'), decode(${envelope.connIvHex}, 'hex'), decode(${envelope.connTagHex}, 'hex'),
+          decode(${envelope.wrappedDekHex}, 'hex'), ${envelope.kmsKeyArn}, 2, 2
         )
       `;
+
+      // Provision isolated 40-table Neon schema + 17 FORCE RLS policies + starter locations
+      const silo = await provisionTenantSiloSchema({
+        sql,
+        tenantId,
+        restaurantName: parsed.data.restaurantName,
+        locationCount: parsed.data.locationCount,
+        timezone: parsed.data.timezone
+      });
+      provisionedSchemaName = silo.schemaName;
+      seededLocations = silo.seededLocations;
 
       await sql`
         INSERT INTO subscriptions (
@@ -362,6 +381,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         email,
         restaurantName: parsed.data.restaurantName,
         locationCount: parsed.data.locationCount,
+        seededLocations,
+        siloSchema: provisionedSchemaName,
         timezone: parsed.data.timezone,
         trialDays,
         trialEndsAt

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { clientIp, getControlDb, requireSession, writeAuditEvent } from "../../../../lib/server-auth";
+import { buildRateLimitDeniedResponse, checkRateLimit } from "../../../../lib/rate-limit";
 import {
   StripeApiError,
   cancelStripeSubscriptionImmediately,
@@ -27,6 +28,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await requireSession(req);
   if (auth.denied) return auth.denied;
   const { session } = auth;
+
+  const rl = await checkRateLimit({
+    scope: "billing_cancel",
+    identifier: session.tenantId,
+    limit: 20,
+    windowSeconds: 600
+  });
+  if (!rl.allowed) return buildRateLimitDeniedResponse(rl);
 
   if (
     session.role !== "OWNER" &&

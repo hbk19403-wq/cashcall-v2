@@ -184,6 +184,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
   );
+  const tenantRlsPath = path.resolve(
+    __dirname,
+    "../packages/tenant-db/sql/0002_tenant_rls_hardening.sql"
+  );
 
   const sql = neon(dbUrl);
 
@@ -205,20 +209,23 @@ async function main(): Promise<void> {
     }
   }
 
-  // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 40 tables, indexes, RLS & triggers
+  // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 40 tables, indexes, 17 FORCE RLS & triggers
   await sql.query("CREATE SCHEMA IF NOT EXISTS tenant_hbk");
-  const tenantStatements = splitPostgresStatements(fs.readFileSync(tenantSqlPath, "utf8"));
-  for (const stmt of tenantStatements) {
-    try {
-      await sql.transaction([
-        sql.query("SET LOCAL search_path TO tenant_hbk, public"),
-        sql.query(stmt)
-      ]);
-    } catch (err: unknown) {
-      const code = (err as { code?: string })?.code;
-      // 42710 = duplicate_object (idempotent re-run on CREATE POLICY / CREATE TRIGGER)
-      if (code === "42710") continue;
-      throw err;
+  const tenantFiles = [tenantSqlPath, ...(fs.existsSync(tenantRlsPath) ? [tenantRlsPath] : [])];
+  for (const tf of tenantFiles) {
+    const tenantStatements = splitPostgresStatements(fs.readFileSync(tf, "utf8"));
+    for (const stmt of tenantStatements) {
+      try {
+        await sql.transaction([
+          sql.query("SET LOCAL search_path TO tenant_hbk, public"),
+          sql.query(stmt)
+        ]);
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        // 42710 = duplicate_object (idempotent re-run on CREATE POLICY / CREATE TRIGGER)
+        if (code === "42710") continue;
+        throw err;
+      }
     }
   }
 

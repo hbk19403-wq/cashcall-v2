@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseDollarsToMillicents } from "@cashcall/domain-money";
 import {
@@ -10,6 +12,11 @@ import {
   isPaidPlanCode,
   mapStripeStatusToTenantStatus
 } from "../../apps/web/src/lib/stripe";
+import {
+  resolveTenantSchemaName,
+  sealTenantEnvelope
+} from "../../apps/web/src/lib/tenant-silo";
+import { checkRateLimit } from "../../apps/web/src/lib/rate-limit";
 
 describe("Stripe Payment Gateway & Daily Owner Profit / Gross Margin % Digest", () => {
   it("computes CPA-exact daily owner earnings ($/day) and gross margin % in BigInt millicents", () => {
@@ -104,5 +111,36 @@ describe("Stripe Payment Gateway & Daily Owner Profit / Gross Margin % Digest", 
     expect(classifyPath("/api/billing/portal")).toBe("protected-api");
     expect(classifyPath("/api/notifications/digest-preview")).toBe("protected-api");
     expect(classifyPath("/api/webhooks/stripe")).toBe("webhook");
+  });
+
+  it("enforces Priority 1 tenant silo schema safety, AES-256-GCM envelope sealing, 17 FORCE RLS tables & rate limiting", async () => {
+    expect(resolveTenantSchemaName("ten_hbk_canary")).toBe("tenant_hbk");
+    expect(resolveTenantSchemaName("ten_abc123def456")).toBe("tenant_ten_abc123def456");
+    expect(() => resolveTenantSchemaName("; DROP TABLE users;--")).toThrow();
+
+    const env = sealTenantEnvelope({
+      tenantId: "ten_demo_restaurant",
+      schemaName: "tenant_ten_demo_restaurant",
+      masterSecret: "test-master-secret-at-least-32-chars-long!!"
+    });
+    expect(env.wrappedDekHex.length).toBeGreaterThanOrEqual(120); // 12B IV + 16B Tag + 32B CT = 60 bytes = 120 hex
+    expect(env.connIvHex.length).toBe(24);
+    expect(env.connTagHex.length).toBe(32);
+
+    const rlsSql = fs.readFileSync(
+      path.join(process.cwd(), "packages/tenant-db/sql/0002_tenant_rls_hardening.sql"),
+      "utf8"
+    );
+    expect((rlsSql.match(/ALTER TABLE [a-z_]+ FORCE ROW LEVEL SECURITY;/g) ?? []).length).toBe(17);
+    expect((rlsSql.match(/CREATE POLICY rls_loc_/g) ?? []).length).toBe(10);
+
+    const scope = `test_rl_${Date.now()}`;
+    const r1 = await checkRateLimit({ scope, identifier: "ten_1", limit: 2, windowSeconds: 60 });
+    const r2 = await checkRateLimit({ scope, identifier: "ten_1", limit: 2, windowSeconds: 60 });
+    const r3 = await checkRateLimit({ scope, identifier: "ten_1", limit: 2, windowSeconds: 60 });
+    expect(r1.allowed).toBe(true);
+    expect(r2.allowed).toBe(true);
+    expect(r3.allowed).toBe(false);
+    expect(r3.remaining).toBe(0);
   });
 });
