@@ -1,13 +1,62 @@
 import React from "react";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { AppShell } from "../components/AppShell";
 import "./globals.css";
 
-export const metadata = {
-  title: "CashCall — Know Your Exact Restaurant Profit Every Morning at 6:00 AM",
-  description:
-    "CashCall tracks your POS sales, payroll, and vendor invoices automatically—catching hidden broadliner price hikes and overtime before they drain your restaurant margin.",
-  manifest: "/manifest.json"
+const SITE_URL = "https://cashcall.io";
+const SITE_TITLE = "CashCall — Know Your Exact Restaurant Profit Every Morning at 6:00 AM";
+const SITE_DESCRIPTION =
+  "AI-powered restaurant financial command center. Wake up at 6:00 AM to how much you made yesterday, exact Gross Margin %, burdened labor, prime cost, and broadliner invoice price-hike alerts—starting at $149/store/mo.";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  applicationName: "CashCall",
+  title: {
+    default: SITE_TITLE,
+    template: "%s | CashCall"
+  },
+  description: SITE_DESCRIPTION,
+  manifest: "/manifest.json",
+  alternates: {
+    canonical: SITE_URL
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/cashcall-logo.png", type: "image/png", sizes: "256x256" }
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }]
+  },
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: "CashCall (cashcall.io)",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    locale: "en_US",
+    images: [
+      {
+        url: `${SITE_URL}/og-cashcall.jpg`,
+        secureUrl: `${SITE_URL}/og-cashcall.jpg`,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: "CashCall — 6:00 AM Daily Restaurant Profit, Gross Margin % & Prime-Cost Command Center"
+      }
+    ]
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [`${SITE_URL}/og-cashcall.jpg`]
+  }
+};
+
+export const viewport: Viewport = {
+  themeColor: "#059669"
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

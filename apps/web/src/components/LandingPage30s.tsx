@@ -31,65 +31,65 @@ interface StoryBeat {
   readonly voiceover: string;
 }
 
-const VIDEO_DURATION = 58.76;
+const VIDEO_DURATION = 66.92;
 
-/** Exact millisecond-aligned chapter timestamps matched to /cashcall-explainer-vo.m4a */
+/** Exact millisecond-aligned chapter timestamps matched to /cashcall-explainer-vo.m4a (Female Studio Master) */
 const VIDEO_BEATS: readonly StoryBeat[] = [
   {
     id: "leak",
     label: "0:00 The Leak",
     startSec: 0,
-    endSec: 15.19,
-    timecode: "0:00–0:15",
+    endSec: 15.99,
+    timecode: "0:00–0:16",
     headline: "Silent Broadliner Hikes & 30-Day CPA Lag",
     caption:
-      "Most restaurants lose 4–7% of profit quietly to vendor price hikes and overtime before a CPA P&L arrives.",
+      "Most restaurants lose 4–7% of profit quietly to vendor price hikes and unflagged overtime before a CPA P&L arrives.",
     visualShot:
       "Warm 5:55 AM prep counter. Crumpled Sysco/US Foods invoices and spreadsheet; red highlight pulses over chicken jumping $124.80 → $139.00 (+11.4%).",
     voiceover:
-      "Most restaurant owners don't lose money in one big disaster—they bleed four to seven percent of profit quietly on vendor price hikes and overtime, and don't see it until their CPA emails a P&L thirty days too late."
+      "Most restaurant owners don't lose profit in one big disaster. They quietly lose four to seven percent to hidden vendor price hikes and unflagged overtime, and don't see it until their CPA emails a P&L thirty days too late."
   },
   {
     id: "sync",
-    label: "0:15 Auto-Sync",
-    startSec: 15.19,
-    endSec: 31.4,
-    timecode: "0:15–0:31",
+    label: "0:16 Auto-Sync",
+    startSec: 15.99,
+    endSec: 32.99,
+    timecode: "0:16–0:33",
     headline: "Snap Invoices + Connect POS & Payroll in Minutes",
     caption:
       "Forward Sysco, US Foods, Restaurant Depot & Costco invoices and sync Toast, Clover, Square, ADP & Gusto automatically.",
     visualShot:
       "Paper invoices dissolve into a quick mobile camera snap and forwarded email. POS, Payroll, and broadliner feeds snap into one clean CashCall ledger.",
     voiceover:
-      "CashCall fixes that in minutes. Snap a photo or forward your Sysco, US Foods, Restaurant Depot, and Costco invoices—and connect your POS and payroll. CashCall reads every line item automatically, down to the ounce and pound."
+      "CashCall fixes that in minutes. Snap a photo or forward your Sysco, US Foods, Restaurant Depot, and Costco invoices, and connect your POS and payroll. Every single line item is verified automatically, down to the ounce and pound."
   },
   {
     id: "alert",
-    label: "0:31 6:00 AM Alert",
-    startSec: 31.4,
-    endSec: 46.83,
-    timecode: "0:31–0:47",
-    headline: "Wake Up to Your 6:00 AM Profit Text & 1-Tap Dispute",
+    label: "0:33 6:00 AM Brief",
+    startSec: 32.99,
+    endSec: 49.65,
+    timecode: "0:33–0:50",
+    headline: "Wake Up to Yesterday's Profit, Gross Margin % & 1-Tap Dispute",
     caption:
-      "Daily WhatsApp/SMS brief shows true sales, prime cost & exact line-item spikes—Reply 1 to dispute on the spot.",
+      "6:00 AM WhatsApp/SMS brief shows exactly how much you made yesterday, Gross Margin %, labor & vendor overcharges—Reply 1 to dispute.",
     visualShot:
-      "Owner holding coffee at 6:00 AM checks phone: Sales $6,420 | Prime Cost 54.8% | Chicken Breast +11.4% (Inv #8841). Taps Reply 1 → dispute emailed.",
+      "Owner holding coffee at 6:00 AM checks phone: You Made Yesterday $1,940.80 | Gross Margin 73.6% | Prime Cost 54.8% | Chicken Breast +11.4%. Taps Reply 1 → dispute emailed.",
     voiceover:
-      "Every morning at 6:00 AM—before prep even starts—you get one plain-English WhatsApp or text with yesterday's true sales, burdened labor, prime cost, and every vendor overcharge. Reply one to dispute a hike on the spot."
+      "Every morning at six AM, before prep even starts, you get one plain-English WhatsApp or text showing exactly how much you made yesterday, your gross margin percentage, burdened labor, and every vendor overcharge. Reply one to dispute a hike on the spot."
   },
   {
     id: "cta",
-    label: "0:47 Try Free",
-    startSec: 46.83,
-    endSec: 58.76,
-    timecode: "0:47–0:59",
-    headline: "Built Across 35+ Live Kitchens — Launch Demo Now",
+    label: "0:50 30-Day Trial",
+    startSec: 49.65,
+    endSec: 66.92,
+    timecode: "0:50–1:07",
+    headline: "Built Across 35+ Live Kitchens — 30-Day Free Trial",
     caption:
-      "Operator-built across 35+ restaurant locations. Test the live interactive sandbox with zero sign-up or start free.",
+      "Operator-built across 35+ locations at 60% less than legacy ERPs. Launch the live sandbox or start your 30-day free trial—cancel anytime.",
     visualShot:
-      "Pull-back across a smiling morning prep crew into the live CashCall mobile command center and emerald CTA slate (cashcall.io/sandbox).",
+      "Pull-back across a smiling morning prep crew into the live CashCall mobile command center and emerald CTA slate (cashcall.io).",
     voiceover:
-      "Built by restaurateurs operating over thirty-five locations. Try the live interactive demo right now with zero sign-up—or start your free fourteen-day trial at cashcall.io."
+      "Built by restaurateurs operating over thirty-five locations, at sixty percent less than legacy ERPs. Launch the live interactive sandbox right now, or request your thirty-day free trial at cashcall.io—cancel anytime in one click."
   }
 ];
 
@@ -253,8 +253,10 @@ const FAQS = [
 ] as const;
 
 function formatTime(sec: number): string {
-  const s = Math.max(0, Math.min(Math.round(VIDEO_DURATION), Math.floor(sec)));
-  return `0:${s < 10 ? "0" : ""}${s}`;
+  const total = Math.max(0, Math.min(Math.round(VIDEO_DURATION), Math.floor(sec)));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
 export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sProps) {
@@ -396,16 +398,20 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
 
   return (
     <div className="cc-v3">
-      {/* Studio Neural Voiceover Track (Synced to Chapters & Scrubber) */}
-      <audio ref={audioRef} src="/cashcall-explainer-vo.m4a" preload="auto" />
+      {/* Broadcast-Mastered Female Studio Voiceover Track (Synced to Chapters & Scrubber) */}
+      <audio ref={audioRef} src="/cashcall-explainer-vo.m4a?v=female-v2" preload="auto" />
 
       {/* 1. STICKY MINIMAL HEADER */}
       <header className="cc-v3-nav">
         <div className="cc-v3-wrap cc-v3-nav-inner">
           <Link href="/" className="cc-v3-brand">
-            <span className="cc-v3-brand-icon" aria-hidden="true">
-              ⚡
-            </span>
+            <img
+              src="/cashcall-logo.png"
+              alt="CashCall logo"
+              width={32}
+              height={32}
+              style={{ borderRadius: 8, display: "block" }}
+            />
             <span>CashCall</span>
             <span className="cc-v3-domain-chip">cashcall.io</span>
           </Link>

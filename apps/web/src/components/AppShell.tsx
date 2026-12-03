@@ -32,7 +32,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 textDecoration: "none"
               }}
             >
-              <span className="cc-bolt">⚡</span> CashCall Admin
+              <img
+                src="/cashcall-logo.png"
+                alt="CashCall logo"
+                width={26}
+                height={26}
+                style={{ borderRadius: 6, display: "block" }}
+              />
+              CashCall Admin
             </Link>
             <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 12, paddingLeft: 4 }}>
               Super-Admin Control Plane
@@ -83,7 +90,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               textDecoration: "none"
             }}
           >
-            <span className="cc-bolt">⚡</span> CashCall v2
+            <img
+              src="/cashcall-logo.png"
+              alt="CashCall logo"
+              width={26}
+              height={26}
+              style={{ borderRadius: 6, display: "block" }}
+            />
+            CashCall
           </Link>
           <Link className="cc-nav-link" href="/dashboard">Prime Cost Command</Link>
           <Link className="cc-nav-link" href="/dashboard/rollup">Multi-Store Roll-Up</Link>
