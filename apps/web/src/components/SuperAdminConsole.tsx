@@ -143,6 +143,24 @@ interface TrialRequestRow {
   readonly created_at: string;
 }
 
+interface AuditLeadRow {
+  readonly id: string;
+  readonly work_email: string;
+  readonly restaurant_name: string;
+  readonly phone_e164: string | null;
+  readonly location_count: number;
+  readonly source_mode: string;
+  readonly files_analyzed: number;
+  readonly extraction_mode: string;
+  readonly detected_vendors: readonly string[];
+  readonly totalSpendFormatted: string;
+  readonly surchargesAnnualFormatted: string;
+  readonly priceCreepAnnualFormatted: string;
+  readonly totalRecoverableAnnualFormatted: string;
+  readonly status: string;
+  readonly created_at: string;
+}
+
 interface UserRow {
   readonly id: string;
   readonly email: string;
@@ -193,6 +211,7 @@ export function SuperAdminConsole({
   const [subs, setSubs] = useState<SubscriptionRow[]>([]);
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [trialRequests, setTrialRequests] = useState<TrialRequestRow[]>([]);
+  const [auditLeads, setAuditLeads] = useState<AuditLeadRow[]>([]);
   const [posFilter, setPosFilter] = useState("ALL");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -212,17 +231,19 @@ export function SuperAdminConsole({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ovRes, subRes, invRes, reqRes, usrRes] = await Promise.all([
+      const [ovRes, subRes, invRes, reqRes, leadRes, usrRes] = await Promise.all([
         fetch("/api/admin/overview", { cache: "no-store" }),
         fetch("/api/admin/subscriptions", { cache: "no-store" }),
         fetch("/api/admin/invites", { cache: "no-store" }),
         fetch("/api/admin/trial-requests", { cache: "no-store" }),
+        fetch("/api/admin/audit-leads", { cache: "no-store" }),
         fetch("/api/admin/users", { cache: "no-store" })
       ]);
       if (ovRes.ok) setOverview((await ovRes.json()) as OverviewData);
       if (subRes.ok) setSubs(((await subRes.json()) as { subscriptions: SubscriptionRow[] }).subscriptions);
       if (invRes.ok) setInvites(((await invRes.json()) as { invites: InviteRow[] }).invites);
       if (reqRes.ok) setTrialRequests(((await reqRes.json()) as { requests: TrialRequestRow[] }).requests);
+      if (leadRes.ok) setAuditLeads(((await leadRes.json()) as { leads: AuditLeadRow[] }).leads);
       if (usrRes.ok) setUsers(((await usrRes.json()) as { users: UserRow[] }).users);
     } finally {
       setLoading(false);
@@ -354,6 +375,34 @@ export function SuperAdminConsole({
       await loadAll();
     } else {
       setNotice(`Trial request ${action} failed (${res.status}).`);
+    }
+  };
+
+  const handleAuditLeadAction = async (
+    leadId: string,
+    email: string,
+    payload:
+      | { action: "MINT_TRIAL_INVITE" }
+      | { action: "SET_STATUS"; status: "NEW" | "CONTACTED" | "CONVERTED_TRIAL" | "ARCHIVED" }
+  ) => {
+    const res = await fetch("/api/admin/audit-leads", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId, ...payload })
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { inviteUrl?: string; emailSent?: boolean };
+      if (data.inviteUrl) {
+        setMintedLinks([{ email, magicLink: data.inviteUrl }]);
+        setNotice(
+          `Minted 30-day trial invite for Overcharge Audit lead ${email} (${data.emailSent ? "emailed via Resend + copy WhatsApp link below" : "copy one-time link below"}).`
+        );
+      } else {
+        setNotice(`Updated Overcharge Audit lead ${email}.`);
+      }
+      await loadAll();
+    } else {
+      setNotice(`Audit lead update failed (${res.status}).`);
     }
   };
 
@@ -904,9 +953,152 @@ export function SuperAdminConsole({
         </div>
       )}
 
-      {/* MODULE 4: TRIAL APPROVAL QUEUE, INVITES & BETA FUNNEL */}
+      {/* MODULE 4: TRIAL APPROVAL QUEUE, OVERCHARGE AUDIT LEADS & INVITES */}
       {tab === "invites" && (
         <>
+          <div className="cc-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  Inbound Overcharge Audit Leads — /audit-free ({auditLeads.filter((l) => l.status === "NEW").length} New)
+                </h3>
+                <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
+                  Warm restaurant prospects who uploaded broadliner invoices or ran the savings calculator. Convert any lead to a 30-day trial invite in 1 click.
+                </p>
+              </div>
+              {auditLeads.length > 0 && (
+                <button
+                  type="button"
+                  className="cc-btn-print"
+                  onClick={() =>
+                    downloadCsv(
+                      "cashcall-overcharge-audit-leads.csv",
+                      ["Audit ID", "Restaurant", "Email", "Phone", "Locs", "Files", "Est Annual Recovery", "Vendors", "Status", "Created"],
+                      auditLeads.map((l) => [
+                        l.id,
+                        l.restaurant_name,
+                        l.work_email,
+                        l.phone_e164,
+                        l.location_count,
+                        l.files_analyzed,
+                        l.totalRecoverableAnnualFormatted,
+                        l.detected_vendors.join("; "),
+                        l.status,
+                        l.created_at
+                      ])
+                    )
+                  }
+                >
+                  Export Leads CSV
+                </button>
+              )}
+            </div>
+
+            {auditLeads.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: 13 }}>
+                No overcharge audit leads yet. Share <code>https://cashcall.io/audit-free</code> in your outreach to populate this queue automatically.
+              </p>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="cc-table">
+                  <thead>
+                    <tr>
+                      <th>Restaurant / Contact</th>
+                      <th>Locs / Files</th>
+                      <th>Est. Annual Recovery</th>
+                      <th>Status</th>
+                      <th>Conversion Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLeads.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <strong>{l.restaurant_name}</strong>
+                          <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                            {l.work_email} {l.phone_e164 ? `· ${l.phone_e164}` : ""}
+                          </div>
+                          <div style={{ fontSize: 11, color: "#64748b" }}>
+                            {l.detected_vendors.join(", ") || l.source_mode}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{l.location_count} loc</strong>
+                          <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                            {l.files_analyzed} invoice{l.files_analyzed === 1 ? "" : "s"}
+                          </div>
+                        </td>
+                        <td>
+                          <strong style={{ color: "#34d399" }}>{l.totalRecoverableAnnualFormatted}/yr</strong>
+                          <div style={{ fontSize: 11, color: "#94a3b8" }}>
+                            Creep {l.priceCreepAnnualFormatted} · Fees {l.surchargesAnnualFormatted}
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              l.status === "CONVERTED_TRIAL"
+                                ? "cc-badge cc-badge-ok"
+                                : l.status === "NEW" || l.status === "CONTACTED"
+                                  ? "cc-badge cc-badge-warn"
+                                  : "cc-badge cc-badge-err"
+                            }
+                          >
+                            {l.status}
+                          </span>
+                        </td>
+                        <td style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {l.status !== "CONVERTED_TRIAL" && (
+                            <button
+                              type="button"
+                              className="cc-btn-primary"
+                              style={{ fontSize: 11, padding: "4px 8px" }}
+                              onClick={() =>
+                                void handleAuditLeadAction(l.id, l.work_email, { action: "MINT_TRIAL_INVITE" })
+                              }
+                            >
+                              Send 30d Trial Invite
+                            </button>
+                          )}
+                          {l.status === "NEW" && (
+                            <button
+                              type="button"
+                              className="cc-btn-print"
+                              style={{ fontSize: 11, padding: "4px 8px" }}
+                              onClick={() =>
+                                void handleAuditLeadAction(l.id, l.work_email, {
+                                  action: "SET_STATUS",
+                                  status: "CONTACTED"
+                                })
+                              }
+                            >
+                              Mark Contacted
+                            </button>
+                          )}
+                          {l.status !== "ARCHIVED" && (
+                            <button
+                              type="button"
+                              className="cc-btn-print"
+                              style={{ fontSize: 11, padding: "4px 8px" }}
+                              onClick={() =>
+                                void handleAuditLeadAction(l.id, l.work_email, {
+                                  action: "SET_STATUS",
+                                  status: "ARCHIVED"
+                                })
+                              }
+                            >
+                              Archive
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <div className="cc-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
               <div>

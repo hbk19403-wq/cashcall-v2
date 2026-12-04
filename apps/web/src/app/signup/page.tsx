@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
 const POS_OPTIONS = ["Toast", "Clover", "Square", "Maghil", "Other"] as const;
@@ -14,6 +14,21 @@ export default function RequestTrialPage() {
   const [locationCount, setLocationCount] = useState(1);
   const [currentPos, setCurrentPos] = useState<(typeof POS_OPTIONS)[number]>("Toast");
   const [currentPayroll, setCurrentPayroll] = useState<(typeof PAYROLL_OPTIONS)[number]>("ADP");
+
+  useEffect(() => {
+    const qs = new window.URLSearchParams(window.location.search);
+    const emailParam = qs.get("email");
+    const restParam = qs.get("restaurant");
+    const phoneParam = qs.get("phone");
+    const locsParam = qs.get("locs");
+    if (emailParam) setWorkEmail(emailParam);
+    if (restParam) setRestaurantName(restParam);
+    if (phoneParam) setPhone(phoneParam);
+    if (locsParam) {
+      const n = Number(locsParam);
+      if (Number.isFinite(n) && n >= 1 && n <= 500) setLocationCount(Math.round(n));
+    }
+  }, []);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
