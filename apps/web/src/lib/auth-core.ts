@@ -284,7 +284,9 @@ const PUBLIC_API: readonly string[] = [
   "/api/invites/redeem",        // validates single-use 256-bit CSPRNG invite token
   "/api/health",
   "/api/sandbox",               // deterministic sample data, no tenant
-  "/api/plg/overcharge-audit"   // public calculator on /audit-free
+  "/api/plg/overcharge-audit",  // public calculator on /audit-free
+  "/api/investors/srs-access",  // confidentiality gate (Zod + per-IP rate limit) issuing 15m HMAC PDF token
+  "/api/investors/srs-pdf"      // self-authenticated: requires verified session OR valid HMAC doc token
 ];
 
 /** Single-use invite redemption page: strictly requires 32-128 char URL-safe token segment. */

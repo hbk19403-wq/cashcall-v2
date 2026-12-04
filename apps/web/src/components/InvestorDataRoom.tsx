@@ -43,6 +43,20 @@ export function InvestorDataRoom() {
   const m = SINGLE_TRUTH_METRICS;
   const [data, setData] = useState<InvestorMetricsResponse | null>(null);
   const [modeledRooftops, setModeledRooftops] = useState<number>(m.month18Rooftops);
+  const [hasSessionDocAccess, setHasSessionDocAccess] = useState<boolean>(false);
+  const [gateOpen, setGateOpen] = useState<boolean>(false);
+  const [fullName, setFullName] = useState<string>("");
+  const [workEmail, setWorkEmail] = useState<string>("");
+  const [firmName, setFirmName] = useState<string>("");
+  const [investorRole, setInvestorRole] = useState<string>("Institutional VC / PE");
+  const [ndaAccepted, setNdaAccepted] = useState<boolean>(false);
+  const [gateBusy, setGateBusy] = useState<boolean>(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+  const [unlockedLinks, setUnlockedLinks] = useState<{
+    downloadUrl: string;
+    viewUrl: string;
+    expiresInSeconds: number;
+  } | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -52,8 +66,77 @@ export function InvestorDataRoom() {
       } catch {
         /* non-blocking */
       }
+      try {
+        const head = await fetch("/api/investors/srs-pdf", { method: "HEAD", cache: "no-store" });
+        if (head.ok) setHasSessionDocAccess(true);
+      } catch {
+        /* signed-out visitor uses confidentiality gate */
+      }
     })();
   }, []);
+
+  function triggerDownload(url: string) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "CashCall_SRS_SAD_v1.0_PROD.pdf";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function handleSrsCtaClick() {
+    if (hasSessionDocAccess) {
+      triggerDownload("/api/investors/srs-pdf");
+      return;
+    }
+    if (unlockedLinks) {
+      triggerDownload(unlockedLinks.downloadUrl);
+      return;
+    }
+    setGateError(null);
+    setGateOpen(true);
+  }
+
+  async function handleGateSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setGateError(null);
+    setGateBusy(true);
+    try {
+      const res = await fetch("/api/investors/srs-access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName,
+          workEmail,
+          firmName,
+          investorRole,
+          ndaAccepted
+        })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        downloadUrl?: string;
+        viewUrl?: string;
+        expiresInSeconds?: number;
+      };
+      if (!res.ok || !json.ok || !json.downloadUrl || !json.viewUrl) {
+        setGateError(json.message ?? "Unable to unlock specification PDF. Please check your details.");
+        return;
+      }
+      setUnlockedLinks({
+        downloadUrl: json.downloadUrl,
+        viewUrl: json.viewUrl,
+        expiresInSeconds: json.expiresInSeconds ?? 900
+      });
+      triggerDownload(json.downloadUrl);
+    } catch {
+      setGateError("Network error while verifying request. Please try again.");
+    } finally {
+      setGateBusy(false);
+    }
+  }
 
   const saasArr = modeledRooftops * m.horizon1BlendedSaasArpuUsd * 12;
   const blendedArr = modeledRooftops * m.horizon2BlendedArpuUsd * 12;
@@ -80,11 +163,14 @@ export function InvestorDataRoom() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="cc-btn-print" onClick={() => window.print()}>
-            Print / Save PDF Brief
+          <button type="button" className="cc-btn-primary" onClick={handleSrsCtaClick}>
+            {hasSessionDocAccess ? "Download SRS / SAD PDF ↓" : "Request / Download SRS PDF ↓"}
           </button>
-          <Link href="/sandbox" className="cc-btn-primary" style={{ textDecoration: "none" }}>
-            Launch Live Sandbox →
+          <button type="button" className="cc-btn-print" onClick={() => window.print()}>
+            Print Brief
+          </button>
+          <Link href="/sandbox" className="cc-btn-print" style={{ textDecoration: "none" }}>
+            Live Sandbox →
           </Link>
         </div>
       </div>
@@ -264,6 +350,79 @@ export function InvestorDataRoom() {
       </section>
 
       {/* Architecture, Security & Use of Funds */}
+      <section
+        id="srs-blueprint"
+        className="cc-card"
+        style={{
+          borderColor: "#059669",
+          background: "linear-gradient(135deg, rgba(6,78,59,0.28) 0%, rgba(15,23,42,0.92) 60%)",
+          marginBottom: 0
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14 }}>
+          <div style={{ maxWidth: 680 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+              <span className="cc-badge cc-badge-ok">CC-ARCH-SRS-001 · v1.0-PROD</span>
+              <span style={{ fontSize: 12, color: "#94a3b8" }}>32 Pages · 3.01 MB · Vector PDF · Approved Dec 2026</span>
+            </div>
+            <h2 style={{ margin: "0 0 6px 0", fontSize: 21, color: "#f8fafc" }}>
+              Institutional Architecture &amp; Systems Specification (SRS / SAD v1.0-PROD)
+            </h2>
+            <p style={{ margin: "0 0 10px 0", fontSize: 13.5, color: "#cbd5e1", lineHeight: 1.6 }}>
+              Complete engineering &amp; security diligence blueprint covering the 5-layer cloud topology, all{" "}
+              <strong>16 PostgreSQL 16 DDL modules (17 <code>FORCE RLS</code> tables + <code>pgvector</code>)</strong>,
+              3-tier hybrid cryptography (AWS KMS envelope DEKs + client-side Web Crypto <code>AES-256-GCM</code>),{" "}
+              <strong>10 realistic UI portal snapshots</strong>, Models A–D embedded FinTech rails, balanced double-entry
+              CPA journal entries, and the 5,000+ location scale plan.
+            </p>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "#a7f3d0" }}>
+              <span>✓ Authored by Syam Namballa (35+ locations)</span>
+              <span>✓ SOC 2 Type II &amp; &lt;72h Crypto-Shredding Spec</span>
+              <span>✓ Gated Confidential Distribution</span>
+            </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 230 }}>
+            <button
+              type="button"
+              className="cc-btn-primary"
+              onClick={handleSrsCtaClick}
+              style={{ width: "100%", textAlign: "center", padding: "11px 16px", fontSize: 13.5 }}
+            >
+              {hasSessionDocAccess
+                ? "Instant Download (32-Page PDF) ↓"
+                : unlockedLinks
+                  ? "Download Unlocked PDF ↓"
+                  : "Unlock & Download PDF (NDA) →"}
+            </button>
+            {hasSessionDocAccess ? (
+              <a
+                href="/api/investors/srs-pdf?view=1"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cc-btn-print"
+                style={{ width: "100%", textAlign: "center", textDecoration: "none", fontSize: 12 }}
+              >
+                Open Inline in New Tab ↗
+              </a>
+            ) : unlockedLinks ? (
+              <a
+                href={unlockedLinks.viewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cc-btn-print"
+                style={{ width: "100%", textAlign: "center", textDecoration: "none", fontSize: 12 }}
+              >
+                Open Inline (15-min signed link) ↗
+              </a>
+            ) : (
+              <div style={{ fontSize: 11.5, color: "#94a3b8", textAlign: "center" }}>
+                Issues a 15-minute signed download link after brief work-email &amp; NDA check.
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
       <div className="cc-grid" style={{ marginBottom: 0 }}>
         <section className="cc-card" style={{ marginBottom: 0 }}>
           <h2 style={{ marginTop: 0, fontSize: 18 }}>Verified Production Architecture Proof</h2>
@@ -319,6 +478,186 @@ export function InvestorDataRoom() {
           </div>
         </section>
       </div>
+
+      {/* Confidentiality / NDA Gate Modal for SRS/SAD v1.0-PROD PDF */}
+      {gateOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="srs-gate-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 90,
+            background: "rgba(2, 6, 23, 0.78)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16
+          }}
+        >
+          <div
+            className="cc-card"
+            style={{
+              width: "100%",
+              maxWidth: 480,
+              margin: 0,
+              background: "#0f172a",
+              borderColor: "#10b981",
+              boxShadow: "0 20px 50px rgba(0,0,0,0.6)"
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+              <div>
+                <span className="cc-badge cc-badge-ok">CONFIDENTIAL DILIGENCE ACCESS</span>
+                <h3 id="srs-gate-title" style={{ margin: "8px 0 4px 0", fontSize: 19, color: "#f8fafc" }}>
+                  Download SRS / SAD v1.0-PROD (32 Pages)
+                </h3>
+                <p style={{ margin: 0, fontSize: 12.5, color: "#94a3b8" }}>
+                  Document ID <code>CC-ARCH-SRS-001</code> · Enter your details to generate a 15-minute signed download link.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setGateOpen(false)}
+                style={{
+                  background: "transparent",
+                  border: "1px solid #334155",
+                  color: "#cbd5e1",
+                  borderRadius: 6,
+                  padding: "2px 8px",
+                  cursor: "pointer",
+                  fontSize: 14
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {unlockedLinks ? (
+              <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+                <div
+                  style={{
+                    background: "rgba(16,185,129,0.14)",
+                    border: "1px solid #10b981",
+                    borderRadius: 8,
+                    padding: 12,
+                    fontSize: 13,
+                    color: "#d1fae5"
+                  }}
+                >
+                  <strong>Access verified.</strong> Your download of <code>CashCall_SRS_SAD_v1.0_PROD.pdf</code> has started.
+                  This signed link expires in {Math.round(unlockedLinks.expiresInSeconds / 60)} minutes.
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <a
+                    href={unlockedLinks.downloadUrl}
+                    download="CashCall_SRS_SAD_v1.0_PROD.pdf"
+                    className="cc-btn-primary"
+                    style={{ textDecoration: "none", flex: 1, textAlign: "center" }}
+                  >
+                    Download Again ↓
+                  </a>
+                  <a
+                    href={unlockedLinks.viewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cc-btn-print"
+                    style={{ textDecoration: "none", flex: 1, textAlign: "center" }}
+                  >
+                    View in New Tab ↗
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleGateSubmit(e)} style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#e2e8f0" }}>
+                  Full Name *
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Alex Morgan"
+                    style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #334155", background: "#0b1220", color: "#f8fafc" }}
+                  />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#e2e8f0" }}>
+                  Work Email *
+                  <input
+                    type="email"
+                    required
+                    maxLength={254}
+                    value={workEmail}
+                    onChange={(e) => setWorkEmail(e.target.value)}
+                    placeholder="alex@fund.com"
+                    style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #334155", background: "#0b1220", color: "#f8fafc" }}
+                  />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#e2e8f0" }}>
+                  Firm / Fund / Organization *
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={140}
+                    value={firmName}
+                    onChange={(e) => setFirmName(e.target.value)}
+                    placeholder="Horizon Seed Partners"
+                    style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #334155", background: "#0b1220", color: "#f8fafc" }}
+                  />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "#e2e8f0" }}>
+                  Role / Review Purpose *
+                  <select
+                    value={investorRole}
+                    onChange={(e) => setInvestorRole(e.target.value)}
+                    style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid #334155", background: "#0b1220", color: "#f8fafc" }}
+                  >
+                    <option value="Institutional VC / PE">Institutional VC / PE</option>
+                    <option value="Angel / Operator Investor">Angel / Operator Investor</option>
+                    <option value="CPA / Advisory Partner">CPA / Advisory Partner</option>
+                    <option value="Security / SOC 2 Auditor">Security / SOC 2 Auditor</option>
+                    <option value="Enterprise Operator">Enterprise Operator</option>
+                  </select>
+                </label>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: "#cbd5e1", lineHeight: 1.45, marginTop: 2 }}>
+                  <input
+                    type="checkbox"
+                    required
+                    checked={ndaAccepted}
+                    onChange={(e) => setNdaAccepted(e.target.checked)}
+                    style={{ marginTop: 3, accentColor: "#10b981" }}
+                  />
+                  <span>
+                    I acknowledge <strong>CC-ARCH-SRS-001</strong> is confidential intellectual property of CashCall Technologies Inc.
+                    and will use it solely for internal investment, partnership, or security diligence without external redistribution.
+                  </span>
+                </label>
+                {gateError ? (
+                  <div style={{ fontSize: 12.5, color: "#fca5a5", background: "rgba(153,27,27,0.28)", border: "1px solid #ef4444", borderRadius: 6, padding: "7px 10px" }}>
+                    {gateError}
+                  </div>
+                ) : null}
+                <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                  <button
+                    type="submit"
+                    disabled={gateBusy}
+                    className="cc-btn-primary"
+                    style={{ flex: 1, padding: "10px 14px", opacity: gateBusy ? 0.7 : 1 }}
+                  >
+                    {gateBusy ? "Signing Download Link..." : "Unlock & Download PDF ↓"}
+                  </button>
+                  <button type="button" className="cc-btn-print" onClick={() => setGateOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

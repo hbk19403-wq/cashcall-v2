@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // AUD-009: Eliminate framework fingerprinting header X-Powered-By: Next.js
   poweredByHeader: false,
   reactStrictMode: true,
+  outputFileTracingIncludes: {
+    "/api/investors/srs-pdf": ["./private-docs/CashCall_SRS_SAD_v1.0_PROD.pdf"]
+  },
   experimental: {
     cpus: 2,
     workerThreads: false
