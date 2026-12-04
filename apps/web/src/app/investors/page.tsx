@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { InvestorDataRoom } from "../../components/InvestorDataRoom";
 
 export const metadata: Metadata = {
-  title: "Investor Data Room & Seed Metrics",
+  title: "Ecosystem Valuation & Comparative UVP",
   description:
-    "Single-truth Seed Data Room for CashCall: live Control Plane telemetry, interactive rooftop-to-ARR & NRR modeler, competitive moat, and per-tenant security architecture."
+    "CashCall restaurant financial & embedded FinTech ecosystem valuation model, comparative UVP vs. legacy ERPs, live anonymized scale metrics, and gated SRS/SAD v1.0-PROD architecture brief."
 };
 
 /**

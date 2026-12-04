@@ -140,26 +140,29 @@ export function InvestorDataRoom() {
 
   const saasArr = modeledRooftops * m.horizon1BlendedSaasArpuUsd * 12;
   const blendedArr = modeledRooftops * m.horizon2BlendedArpuUsd * 12;
+  const fullEcosystemArr = modeledRooftops * 328 * 12; // H3: SaaS + Bill Pay + GPO + AI CFO + Credit
+  const annualApGmv = modeledRooftops * 0.45 * 38_000 * 12; // 45% Bill Pay attach × $38k/mo payable spend
   const annualInfraCost = modeledRooftops * m.infraCostPerStoreMonthlyUsd * 12;
-  const annualOcrEst = modeledRooftops * 14 * 12; // ~$14/loc/mo LLM/OCR + email/SMS variable COGS
+  const annualOcrEst = modeledRooftops * 8.62 * 12; // All-in scaled variable OCR + comms COGS (~$9.80 total w/ infra)
   const grossProfit = Math.max(0, blendedArr - annualInfraCost - annualOcrEst);
   const grossMarginPct = blendedArr > 0 ? ((grossProfit / blendedArr) * 100).toFixed(1) : "0.0";
   const valLow = blendedArr * 10;
-  const valHigh = blendedArr * 15;
+  const valHigh = fullEcosystemArr * 15;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {/* Executive Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
         <div>
-          <span className="cc-badge cc-badge-ok">LIVE INVESTOR DATA ROOM · SINGLE-TRUTH SEED METRICS</span>
+          <span className="cc-badge cc-badge-ok">ECOSYSTEM VALUATION &amp; COMPARATIVE UVP</span>
           <h1 style={{ margin: "10px 0 6px 0", fontSize: 30, lineHeight: 1.2 }}>
-            CashCall — The AI Profit &amp; AP Command Center for US Independent Restaurants
+            CashCall — The AI Profit &amp; Embedded FinTech OS for US Independent Restaurants
           </h1>
-          <p style={{ margin: 0, color: "#cbd5e1", maxWidth: 780, lineHeight: 1.6 }}>
-            Built by active multi-unit operators running 35+ locations across GA, TX, NJ, PA &amp; FL.
-            CashCall replaces legacy $450+/store restaurant ERPs with 15-minute onboarding, ±$0.02 math-verified
-            invoice OCR, per-tenant isolated databases, and a 6:00 AM daily profit &amp; gross-margin brief.
+          <p style={{ margin: 0, color: "#cbd5e1", maxWidth: 800, lineHeight: 1.6 }}>
+            Engineered by active multi-unit operators managing 35+ locations across GA, TX, NJ, PA &amp; FL.
+            CashCall unifies POS-agnostic daily profit intelligence, ±$0.02 math-verified invoice OCR,
+            per-tenant isolated security, and embedded B2B treasury rails—delivering a 15-minute setup at
+            60% lower cost than legacy restaurant ERPs.
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -208,20 +211,20 @@ export function InvestorDataRoom() {
         </div>
       </section>
 
-      {/* Round Structure & Market Sizing */}
+      {/* Ecosystem Valuation & Market Sizing */}
       <div className="cc-grid" style={{ marginBottom: 0 }}>
-        <div className="cc-card" style={{ marginBottom: 0 }}>
-          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>Seed Round (Option A — Primary)</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
-            ${(m.seedOptionA.raiseUsd / 1_000_000).toFixed(2)}M @ ${(m.seedOptionA.preMoneyUsd / 1_000_000).toFixed(1)}M Pre
+        <div className="cc-card" style={{ marginBottom: 0, borderColor: "#059669" }}>
+          <div style={{ color: "#a7f3d0", fontSize: 12.5 }}>Target Ecosystem Valuation (5,000 Locs)</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+            $165M – $295M EV
           </div>
           <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
-            ${(m.seedOptionA.postMoneyUsd / 1_000_000).toFixed(2)}M Post · {m.seedOptionA.runwayMonths}-month runway to Series A gate
+            10×–15× ARR on $16.5M–$19.7M blended SaaS + FinTech ARR · $1.03B+ annual AP flow
           </div>
         </div>
         <div className="cc-card" style={{ marginBottom: 0 }}>
           <div style={{ color: "#94a3b8", fontSize: 12.5 }}>US Independent Hospitality SAM</div>
-          <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
             ${m.usSamBillionsUsd}B ARR
           </div>
           <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
@@ -229,27 +232,27 @@ export function InvestorDataRoom() {
           </div>
         </div>
         <div className="cc-card" style={{ marginBottom: 0 }}>
-          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>Month-18 Series A Gate</div>
+          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>Year-3 Ecosystem Valuation Band</div>
           <div style={{ fontSize: 26, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
-            {m.month18Rooftops} Rooftops · ${(m.month18ArrUsd / 1_000_000).toFixed(2)}M ARR
+            $85.8M – $128.7M
           </div>
           <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
-            Year-3 trajectory: {m.year3Rooftops.toLocaleString("en-US")} rooftops · ${(m.year3ArrUsd / 1_000_000).toFixed(2)}M ARR
+            {m.year3Rooftops.toLocaleString("en-US")} rooftops · ${(m.year3ArrUsd / 1_000_000).toFixed(2)}M ARR (Mo-18: {m.month18Rooftops} locs · ${(m.month18ArrUsd / 1_000_000).toFixed(2)}M ARR)
           </div>
         </div>
       </div>
 
-      {/* Interactive ARR, Gross Margin & Valuation Modeler */}
+      {/* Interactive ARR, AP Flow & Ecosystem Valuation Modeler */}
       <section className="cc-card" style={{ marginBottom: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 20 }}>Interactive Rooftop → Blended ARR &amp; Unit Economics Modeler</h2>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Interactive Rooftop → Ecosystem Valuation &amp; AP Flow Modeler</h2>
             <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
-              3-Layer Revenue Stack: ${m.horizon1BlendedSaasArpuUsd}/mo SaaS + $32/mo Dining Alliance GPO + $58/mo Embedded AP Interchange = <strong>${m.horizon2BlendedArpuUsd}/mo Blended ARPU</strong>.
+              5-Layer Ecosystem Stack: <strong>${m.horizon1BlendedSaasArpuUsd}/mo SaaS</strong> → <strong>${m.horizon2BlendedArpuUsd}/mo H2 Base</strong> (+GPO &amp; AP Interchange) → <strong>$328/mo H3 Full Attach</strong> (+AI Virtual CFO &amp; Underwriting).
             </p>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[50, m.year1Rooftops, m.month18Rooftops, m.year3Rooftops].map((preset) => (
+            {[m.year1Rooftops, m.month18Rooftops, m.year3Rooftops, 5000].map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -270,7 +273,7 @@ export function InvestorDataRoom() {
           <input
             type="range"
             min={50}
-            max={2600}
+            max={5000}
             step={10}
             value={modeledRooftops}
             onChange={(e) => setModeledRooftops(Number(e.target.value))}
@@ -280,70 +283,154 @@ export function InvestorDataRoom() {
 
         <div className="cc-grid" style={{ marginBottom: 0 }}>
           <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>Pure SaaS ARR (Horizon 1)</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>{fmtUsd(saasArr)}</div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Pure SaaS ARR (H1)</div>
+            <div style={{ fontSize: 23, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>{fmtUsd(saasArr)}</div>
+            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Est. GM: {grossMarginPct}% ({fmtUsd(grossProfit)})</div>
           </div>
           <div style={{ background: "#064e3b", border: "1px solid #10b981", padding: 14, borderRadius: 10 }}>
-            <div style={{ fontSize: 12, color: "#a7f3d0" }}>Blended ARR (SaaS + GPO + AP)</div>
-            <div style={{ fontSize: 24, fontWeight: 900, color: "#ecfdf5", marginTop: 4 }}>{fmtUsd(blendedArr)}</div>
+            <div style={{ fontSize: 12, color: "#a7f3d0" }}>Blended Ecosystem ARR (H2–H3)</div>
+            <div style={{ fontSize: 21, fontWeight: 900, color: "#ecfdf5", marginTop: 4 }}>
+              {fmtUsd(blendedArr)} – {fmtUsd(fullEcosystemArr)}
+            </div>
+            <div style={{ fontSize: 11, color: "#a7f3d0", marginTop: 2 }}>SaaS + Bill Pay + GPO + CFO + Credit</div>
           </div>
           <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>Est. Gross Profit / Margin</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
-              {fmtUsd(grossProfit)} <span style={{ fontSize: 13 }}>({grossMarginPct}%)</span>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Annualized B2B AP Flow (GMV)</div>
+            <div style={{ fontSize: 23, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              {fmtUsd(annualApGmv)}
+            </div>
+            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>45% attach · ~$38K/mo store AP</div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Ecosystem Valuation (10×–15×)</div>
+            <div style={{ fontSize: 21, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+              {fmtUsd(valLow)} – {fmtUsd(valHigh)}
+            </div>
+            <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Vertical SaaS + FinTech multiple</div>
+          </div>
+        </div>
+      </section>
+
+      {/* CashCall Unique Value Proposition (UVP) Pillars */}
+      <section className="cc-card" style={{ marginBottom: 0 }}>
+        <h2 style={{ margin: "0 0 6px 0", fontSize: 20 }}>Why CashCall Wins — 4-Pillar Unique Value Proposition (UVP)</h2>
+        <p style={{ margin: "0 0 12px 0", fontSize: 13, color: "#94a3b8" }}>
+          Legacy vendors force a trade-off between heavyweight enterprise ERPs and single-point invoice scanners. CashCall captures the full daily profit &amp; treasury workflow in one POS-agnostic platform:
+        </p>
+        <div className="cc-grid" style={{ marginBottom: 0 }}>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #10b981" }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#34d399" }}>1. Day-1 Daily P&amp;L (No Recipe Wall)</div>
+            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
+              Rolling 7-day Food Cost %, 1.14× burdened shift labor, and 3PD-normalized Net Sales land at <strong>6:00 AM</strong> within 15 minutes of signup—eliminating 60–90 day ERP onboarding churn.
             </div>
           </div>
-          <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>Illustrative 10x–15x Valuation Band</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
-              {fmtUsd(valLow)} – {fmtUsd(valHigh)}
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #38bdf8" }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#38bdf8" }}>2. Multi-POS &amp; Specialty Native</div>
+            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
+              Unlike Toast-locked xtraCHEF, CashCall unifies Toast, Square, and Clover alongside catch-weight Sysco, US Foods, Restaurant Depot, Halal &amp; ethnic specialty invoices.
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #a78bfa" }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#c4b5fd" }}>3. True Cryptographic Data Ownership</div>
+            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
+              Per-tenant schemas, 17 <code>FORCE RLS</code> tables, AWS KMS DEKs, and browser-side Web Crypto <code>AES-256-GCM</code> vault—with a contractual <strong>zero vendor data resale</strong> guarantee.
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #fbbf24" }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#fcd34d" }}>4. Net-Free Economics via FinTech</div>
+            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
+              Operators keep <strong>70%–75%</strong> of collective GPO rebates plus automated surcharge-guarded Bill Pay—turning software from a cost center into a self-funding profit loop.
             </div>
           </div>
         </div>
       </section>
 
-      {/* Competitive Moat Matrix */}
+      {/* Expanded 5-Way Comparative UVP Matrix */}
       <section className="cc-card" style={{ overflowX: "auto", marginBottom: 0 }}>
-        <h2 style={{ marginTop: 0, fontSize: 20 }}>Competitive Moat vs. Legacy Back-Office Incumbents</h2>
+        <h2 style={{ marginTop: 0, fontSize: 20 }}>Comparative UVP vs. Restaurant Back-Office Alternatives</h2>
         <table className="cc-table">
           <thead>
             <tr>
-              <th>Dimension</th>
+              <th>Capability / Dimension</th>
               <th style={{ color: "#34d399" }}>CashCall v2 (Live)</th>
               <th>Restaurant365</th>
               <th>MarginEdge</th>
+              <th>xtraCHEF (Toast)</th>
+              <th>Plate IQ / Ottimate</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><strong>All-In Monthly Price</strong></td>
-              <td><strong style={{ color: "#34d399" }}>$119 CPA / $149–$219 Direct</strong></td>
-              <td>$450–$650+/store + implementation</td>
-              <td>$330–$400+/store (no payroll/labor)</td>
+              <td><strong style={{ color: "#34d399" }}>$119 CPA · $149–$219</strong></td>
+              <td>$450–$650+/store + setup</td>
+              <td>$330–$400+/store</td>
+              <td>~$199–$399/store</td>
+              <td>$300–$500+/store</td>
             </tr>
             <tr>
-              <td><strong>Onboarding &amp; Time to Value</strong></td>
-              <td><strong>15 min · Zero recipe homework</strong></td>
-              <td>60–90 days · Heavy ERP setup</td>
-              <td>2–4 weeks · Manual vendor setup</td>
+              <td><strong>Time to First Value</strong></td>
+              <td><strong>15 min · Zero recipes</strong></td>
+              <td>60–90 days (heavy ERP)</td>
+              <td>2–4 weeks</td>
+              <td>3–6 weeks (recipe wall)</td>
+              <td>2–3 weeks (AP only)</td>
+            </tr>
+            <tr>
+              <td><strong>POS Freedom</strong></td>
+              <td><strong>Toast, Square &amp; Clover</strong></td>
+              <td>Multi-POS</td>
+              <td>Multi-POS</td>
+              <td>Toast-locked only</td>
+              <td>Limited POS sales focus</td>
             </tr>
             <tr>
               <td><strong>Daily Owner Retention Hook</strong></td>
-              <td><strong>6:00 AM Daily Profit ($/day) + Gross Margin % + 1-Tap Dispute</strong></td>
-              <td>Desktop dashboard / monthly P&amp;L</td>
-              <td>Weekly food-cost email reports</td>
+              <td><strong>6:00 AM WhatsApp $/day + 1-tap dispute</strong></td>
+              <td>Month-end desktop P&amp;L</td>
+              <td>Weekly email report</td>
+              <td>Web dashboard only</td>
+              <td>None (AP inbox only)</td>
+            </tr>
+            <tr>
+              <td><strong>Payroll &amp; Shift OT Pulse</strong></td>
+              <td><strong>Included (1.14× burden)</strong></td>
+              <td>Paid add-on module</td>
+              <td>No payroll sync</td>
+              <td>Separate Toast Payroll</td>
+              <td>No labor / OT tracking</td>
+            </tr>
+            <tr>
+              <td><strong>Specialty / Depot / Catch-Wt</strong></td>
+              <td><strong>Native AI OCR + pgvector</strong></td>
+              <td>Broadliner EDI focus</td>
+              <td>Human-keyed (24–48h)</td>
+              <td>Broadliner focus</td>
+              <td>AP focus (no live SKU guard)</td>
+            </tr>
+            <tr>
+              <td><strong>Accounting &amp; Math Gate</strong></td>
+              <td><strong>BigInt + ±$0.02 gate</strong></td>
+              <td>Manual AP review</td>
+              <td>Human OCR review</td>
+              <td>Basic tolerance</td>
+              <td>AP approval rules</td>
             </tr>
             <tr>
               <td><strong>Data Isolation &amp; Privacy</strong></td>
-              <td><strong>Dedicated Neon schema + 17 FORCE RLS tables + per-tenant AES-256-GCM DEK · Zero data resale</strong></td>
-              <td>Shared multi-tenant SQL</td>
-              <td>Shared DB · Aggregated benchmarks</td>
+              <td><strong>Isolated DB + KMS + ZK Vault · Zero resale</strong></td>
+              <td>Shared multi-tenant DB</td>
+              <td>Shared DB</td>
+              <td>Shared Toast cloud</td>
+              <td>Shared multi-tenant DB</td>
             </tr>
             <tr>
-              <td><strong>Deterministic Accounting Gate</strong></td>
-              <td><strong>BigInt millicents + ±$0.02 math gate</strong></td>
-              <td>Floating-point / manual AP review</td>
-              <td>Human-assisted OCR queue</td>
+              <td><strong>Embedded AP + GPO Rebates</strong></td>
+              <td><strong>Surcharge-guarded ACH / V-Card + 70% GPO back</strong></td>
+              <td>Paid AP · no GPO share</td>
+              <td>Paid bill-pay · no GPO</td>
+              <td>No GPO rebates</td>
+              <td>Bill-pay · no GPO / P&amp;L</td>
             </tr>
           </tbody>
         </table>
@@ -430,12 +517,12 @@ export function InvestorDataRoom() {
             <li><strong>55-Table Isolation Architecture:</strong> 15 Control Plane tables + 40 isolated tables per restaurant schema with 17 <code>FORCE ROW LEVEL SECURITY</code> policies.</li>
             <li><strong>Cryptographic Vaults:</strong> Per-tenant HKDF + AES-256-GCM encrypted OAuth tokens &amp; AWS KMS envelope sealing.</li>
             <li><strong>Live Production Rails:</strong> Dedicated Stripe billing (30d trial + 1-click cancel), Live Square Production OAuth, Day-1 Toast POS sync, Intuit QBO OAuth, Resend 6:00 AM daily cron.</li>
-            <li><strong>Automated Verification:</strong> 21 / 21 Vitest suites (76 tests including 10,000-run property-based penny allocation &amp; 60,000-row BigInt stress tests).</li>
+            <li><strong>Automated Verification:</strong> 23 / 23 Vitest suites (82 tests including 10,000-run property-based penny allocation &amp; 60,000-row BigInt stress tests).</li>
           </ul>
         </section>
 
         <section className="cc-card" style={{ marginBottom: 0 }}>
-          <h2 style={{ marginTop: 0, fontSize: 18 }}>Seed Use of Funds ({m.seedOptionA.runwayMonths}-Month Runway)</h2>
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>Ecosystem Investment &amp; Expansion Priorities</h2>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13.5, color: "#cbd5e1" }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -448,7 +535,7 @@ export function InvestorDataRoom() {
             </div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>Go-To-Market &amp; CPA Wholesale Channel (50 → 550 Locs)</span>
+                <span>CPA Wholesale Channel &amp; Multi-Unit Growth</span>
                 <strong style={{ color: "#38bdf8" }}>{m.seedOptionA.useOfFundsPct.gtmAndCpaChannel}%</strong>
               </div>
               <div style={{ height: 8, background: "#1e293b", borderRadius: 99, marginTop: 4 }}>
@@ -457,7 +544,7 @@ export function InvestorDataRoom() {
             </div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>FinTech Compliance, SOC 2 Type II, Legal &amp; Ops</span>
+                <span>Embedded Treasury, SOC 2 Type II &amp; Compliance</span>
                 <strong style={{ color: "#fbbf24" }}>{m.seedOptionA.useOfFundsPct.fintechComplianceLegalOps}%</strong>
               </div>
               <div style={{ height: 8, background: "#1e293b", borderRadius: 99, marginTop: 4 }}>
@@ -465,6 +552,10 @@ export function InvestorDataRoom() {
               </div>
             </div>
           </div>
+          <p style={{ margin: "10px 0 0 0", fontSize: 12, color: "#94a3b8" }}>
+            Strategic &amp; institutional inquiries handled privately via{" "}
+            <a href="mailto:founder@cashcall.io" style={{ color: "#34d399", fontWeight: 700 }}>founder@cashcall.io</a>.
+          </p>
           <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link href="/partners" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
               CPA Channel Page →

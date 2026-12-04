@@ -280,6 +280,8 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
 
   // FAQ Accordion State
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  // Mobile Header Drawer Toggle
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Sync audio time smoothly to UI state at 60fps while playing
   useEffect(() => {
@@ -405,13 +407,13 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
       {/* 1. STICKY MINIMAL HEADER */}
       <header className="cc-v3-nav">
         <div className="cc-v3-wrap cc-v3-nav-inner">
-          <Link href="/" className="cc-v3-brand">
+          <Link href="/" className="cc-v3-brand" onClick={() => setMobileMenuOpen(false)}>
             <img
               src="/cashcall-logo.png"
               alt="CashCall logo"
-              width={32}
-              height={32}
-              style={{ borderRadius: 8, display: "block" }}
+              width={30}
+              height={30}
+              style={{ borderRadius: 8, display: "block", flexShrink: 0 }}
             />
             <span>CashCall</span>
             <span className="cc-v3-domain-chip">cashcall.io</span>
@@ -420,27 +422,57 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
           <nav className="cc-v3-nav-links" aria-label="Main Navigation">
             <a href="#why-cashcall">Why CashCall</a>
             <a href="#explainer-video" className="cc-v3-nav-video">
-              🔊 Watch 1-Min Video
+              ▶ 1-Min Demo
             </a>
-            <a href="#compare">Compare vs. ERPs</a>
-            <a href="#security-trust">Privacy &amp; Vault</a>
+            <a href="#compare">Compare</a>
+            <a href="#security-trust">Security</a>
             <a href="#pricing">Pricing</a>
             <Link href="/partners">CPA Partners</Link>
             <Link href="/investors">Investors</Link>
           </nav>
 
           <div className="cc-v3-nav-actions">
-            <Link href="/sandbox" className="cc-v3-link-ghost">
-              Live Sandbox
+            <Link href="/sandbox" className="cc-v3-link-ghost cc-v3-hide-xs">
+              Sandbox
             </Link>
-            <Link href="/login" className="cc-v3-link-ghost cc-v3-hide-sm">
+            <Link href="/login" className="cc-v3-link-ghost cc-v3-hide-md">
               Sign In
             </Link>
             <Link href="/signup" className="cc-v3-btn-primary cc-v3-btn-sm">
-              Request 30-Day Trial →
+              Free Trial →
             </Link>
+            <button
+              type="button"
+              className="cc-v3-nav-toggle"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              {mobileMenuOpen ? "✕" : "☰"}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen ? (
+          <div className="cc-v3-mobile-drawer" role="navigation" aria-label="Mobile Navigation">
+            <a href="#why-cashcall" onClick={() => setMobileMenuOpen(false)}>Why CashCall</a>
+            <a href="#explainer-video" className="cc-v3-nav-video" onClick={() => setMobileMenuOpen(false)}>▶ Watch 1-Min Demo</a>
+            <a href="#compare" onClick={() => setMobileMenuOpen(false)}>Compare vs. ERPs</a>
+            <a href="#security-trust" onClick={() => setMobileMenuOpen(false)}>Security &amp; Vault</a>
+            <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>Pricing</a>
+            <Link href="/partners" onClick={() => setMobileMenuOpen(false)}>CPA Partners</Link>
+            <Link href="/investors" onClick={() => setMobileMenuOpen(false)}>Investors</Link>
+            <Link href="/audit-free" onClick={() => setMobileMenuOpen(false)}>Free Invoice Audit</Link>
+            <div className="cc-v3-drawer-actions">
+              <Link href="/sandbox" className="cc-v3-btn-secondary cc-v3-btn-sm" onClick={() => setMobileMenuOpen(false)}>
+                Live Sandbox
+              </Link>
+              <Link href="/login" className="cc-v3-btn-secondary cc-v3-btn-sm" onClick={() => setMobileMenuOpen(false)}>
+                Sign In
+              </Link>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <main>
@@ -1114,14 +1146,14 @@ export function LandingPage30s({ tiers, infraCostMonthlyUsd }: LandingPage30sPro
                 onClick={() => setBilling("ANNUAL")}
                 className={billing === "ANNUAL" ? "cc-v3-tog-active" : ""}
               >
-                Annual (Save ~12% + $0 Onboarding)
+                Annual · Save 12% ($0 Setup)
               </button>
               <button
                 type="button"
                 onClick={() => setBilling("MONTHLY")}
                 className={billing === "MONTHLY" ? "cc-v3-tog-active" : ""}
               >
-                Month-to-Month
+                Monthly
               </button>
             </div>
 
