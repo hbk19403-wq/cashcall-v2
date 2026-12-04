@@ -14,7 +14,7 @@ import { parseDollarsToMillicents } from "@cashcall/domain-money";
 import { getSessionSecret, newId, sha256Hex, type Sql } from "./server-auth";
 import { resolveTenantSchemaName, tenantSchemaExists } from "./tenant-silo";
 
-export type LiveIntegrationProvider = "QBO" | "SQUARE" | "TOAST";
+export type LiveIntegrationProvider = "QBO" | "SQUARE" | "TOAST" | "CLOVER" | "XERO" | "PAYROLL";
 
 export interface StoredTokenBundle {
   readonly accessToken: string;
@@ -22,6 +22,7 @@ export interface StoredTokenBundle {
   readonly tokenType?: string | undefined;
   readonly realmId?: string | undefined;
   readonly merchantId?: string | undefined;
+  readonly xeroTenantId?: string | undefined;
   readonly toastRestaurantGuid?: string | undefined;
 }
 
@@ -135,11 +136,15 @@ export async function consumeOAuthStateNonce(params: {
 export function getProviderEnvStatus() {
   const qboEnv = (process.env["INTUIT_ENV"] || "production").toLowerCase() === "sandbox" ? "SANDBOX" : "PRODUCTION";
   const squareEnv = (process.env["SQUARE_ENV"] || "production").toLowerCase() === "sandbox" ? "SANDBOX" : "PRODUCTION";
+  const cloverEnv = (process.env["CLOVER_ENV"] || "production").toLowerCase() === "sandbox" ? "SANDBOX" : "PRODUCTION";
   return {
     qboConfigured: Boolean(process.env["INTUIT_CLIENT_ID"] && process.env["INTUIT_CLIENT_SECRET"]),
     qboEnv,
+    xeroConfigured: Boolean(process.env["XERO_CLIENT_ID"] && process.env["XERO_CLIENT_SECRET"]),
     squareConfigured: Boolean(process.env["SQUARE_APPLICATION_ID"] && process.env["SQUARE_APPLICATION_SECRET"]),
     squareEnv,
+    cloverConfigured: Boolean(process.env["CLOVER_APP_ID"] && process.env["CLOVER_APP_SECRET"]),
+    cloverEnv,
     toastPartnerApiConfigured: Boolean(process.env["TOAST_CLIENT_ID"] && process.env["TOAST_CLIENT_SECRET"])
   } as const;
 }
@@ -634,6 +639,395 @@ export async function writeDailySalesToTenantSilo(params: {
          gross_pos_millicents = EXCLUDED.gross_pos_millicents,
          source_system = EXCLUDED.source_system`,
       [ledgerId, targetLocId, params.businessDate, params.grossPosMillicents.toString(), params.sourceSystem]
+    )
+  ]);
+
+  return { persisted: true, locationId: targetLocId };
+}
+
+// ── Clover POS (OAuth 2.0 + Daily Orders Sales Pull) ────────────────────────
+
+function cloverBaseUrl(env: string): string {
+  return env === "SANDBOX" ? "https://sandbox.dev.clover.com" : "https://www.clover.com";
+}
+
+function cloverApiBaseUrl(env: string): string {
+  return env === "SANDBOX" ? "https://apisandbox.dev.clover.com" : "https://api.clover.com";
+}
+
+export function getCloverRedirectUri(origin: string): string {
+  return process.env["CLOVER_REDIRECT_URI"] || `${origin}/api/integrations/clover/callback`;
+}
+
+export function buildCloverAuthorizeUrl(params: {
+  readonly state: string;
+  readonly origin: string;
+  readonly appId?: string | undefined;
+  readonly env?: string | undefined;
+}): string {
+  const env = params.env ?? getProviderEnvStatus().cloverEnv;
+  const appId = params.appId ?? process.env["CLOVER_APP_ID"] ?? "";
+  const qs = new URLSearchParams({
+    client_id: appId,
+    redirect_uri: getCloverRedirectUri(params.origin),
+    state: params.state
+  });
+  return `${cloverBaseUrl(env)}/oauth/v2/authorize?${qs.toString()}`;
+}
+
+export async function exchangeCloverAuthCode(params: {
+  readonly code: string;
+  readonly env: string;
+}): Promise<{ accessToken: string; refreshToken?: string | undefined }> {
+  const res = await fetch(`${cloverApiBaseUrl(params.env)}/oauth/v2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: process.env["CLOVER_APP_ID"] ?? "",
+      client_secret: process.env["CLOVER_APP_SECRET"] ?? "",
+      code: params.code
+    })
+  });
+  if (!res.ok) throw new Error(`CLOVER_TOKEN_EXCHANGE_FAILED_${res.status}`);
+  const data = (await res.json()) as { access_token: string; refresh_token?: string };
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token
+  };
+}
+
+export async function fetchCloverDailySales(params: {
+  readonly accessToken: string;
+  readonly merchantId: string;
+  readonly env: string;
+  readonly businessDate: string;
+}): Promise<{
+  merchantName: string;
+  ordersCount: number;
+  grossSalesMillicents: bigint;
+}> {
+  const headers = {
+    Authorization: `Bearer ${params.accessToken}`,
+    Accept: "application/json"
+  };
+  const mRes = await fetch(
+    `${cloverApiBaseUrl(params.env)}/v3/merchants/${encodeURIComponent(params.merchantId)}`,
+    { headers }
+  );
+  const mJson = mRes.ok ? ((await mRes.json()) as { name?: string }) : {};
+  const merchantName = mJson.name || `Clover Merchant ${params.merchantId}`;
+
+  const startMs = new Date(`${params.businessDate}T00:00:00Z`).getTime();
+  const endMs = new Date(`${params.businessDate}T23:59:59Z`).getTime();
+  const ordersUrl = `${cloverApiBaseUrl(params.env)}/v3/merchants/${encodeURIComponent(params.merchantId)}/orders?filter=createdTime>=${startMs}&filter=createdTime<=${endMs}&limit=250`;
+  const oRes = await fetch(ordersUrl, { headers });
+  const oJson = oRes.ok
+    ? ((await oRes.json()) as { elements?: Array<{ total?: number; state?: string }> })
+    : {};
+
+  let totalCents = 0n;
+  let count = 0;
+  for (const o of oJson.elements ?? []) {
+    if (typeof o.total === "number" && o.total > 0) {
+      totalCents += BigInt(Math.round(o.total));
+      count++;
+    }
+  }
+  return {
+    merchantName,
+    ordersCount: count,
+    grossSalesMillicents: totalCents * 1_000n
+  };
+}
+
+// ── Xero Accounting (OAuth 2.0 + Chart of Accounts Sync) ────────────────────
+
+export function getXeroRedirectUri(origin: string): string {
+  return process.env["XERO_REDIRECT_URI"] || `${origin}/api/integrations/xero/callback`;
+}
+
+export function buildXeroAuthorizeUrl(params: {
+  readonly state: string;
+  readonly origin: string;
+  readonly clientId?: string | undefined;
+}): string {
+  const clientId = params.clientId ?? process.env["XERO_CLIENT_ID"] ?? "";
+  const qs = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: getXeroRedirectUri(params.origin),
+    scope: "offline_access accounting.transactions accounting.contacts accounting.settings",
+    state: params.state
+  });
+  return `https://login.xero.com/identity/connect/authorize?${qs.toString()}`;
+}
+
+export async function exchangeXeroAuthCode(params: {
+  readonly code: string;
+  readonly origin: string;
+}): Promise<{ accessToken: string; refreshToken: string; expiresInSeconds: number }> {
+  const clientId = process.env["XERO_CLIENT_ID"] ?? "";
+  const clientSecret = process.env["XERO_CLIENT_SECRET"] ?? "";
+  const basic = Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: params.code,
+    redirect_uri: getXeroRedirectUri(params.origin)
+  });
+
+  const res = await fetch("https://identity.xero.com/connect/token", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${basic}`,
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: body.toString()
+  });
+  if (!res.ok) throw new Error(`XERO_TOKEN_EXCHANGE_FAILED_${res.status}`);
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+  };
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token,
+    expiresInSeconds: Number(data.expires_in || 1800)
+  };
+}
+
+export async function refreshXeroAccessToken(refreshToken: string): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresInSeconds: number;
+}> {
+  const clientId = process.env["XERO_CLIENT_ID"] ?? "";
+  const clientSecret = process.env["XERO_CLIENT_SECRET"] ?? "";
+  const basic = Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken
+  });
+  const res = await fetch("https://identity.xero.com/connect/token", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${basic}`,
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: body.toString()
+  });
+  if (!res.ok) throw new Error(`XERO_REFRESH_FAILED_${res.status}`);
+  const data = (await res.json()) as {
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+  };
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || refreshToken,
+    expiresInSeconds: Number(data.expires_in || 1800)
+  };
+}
+
+export async function fetchXeroOrgAndAccounts(accessToken: string): Promise<{
+  xeroTenantId: string;
+  orgName: string;
+  accountsDiscovered: number;
+  mappedFoodCogs: string;
+}> {
+  const connRes = await fetch("https://api.xero.com/connections", {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+  });
+  if (!connRes.ok) throw new Error(`XERO_CONNECTIONS_FAILED_${connRes.status}`);
+  const conns = (await connRes.json()) as Array<{ tenantId: string; tenantName?: string }>;
+  const primary = conns[0];
+  if (!primary) throw new Error("XERO_NO_ORG_AUTHORIZED");
+
+  const acctRes = await fetch("https://api.xero.com/api.xro/2.0/Accounts", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Xero-tenant-id": primary.tenantId,
+      Accept: "application/json"
+    }
+  });
+  const acctJson = acctRes.ok
+    ? ((await acctRes.json()) as { Accounts?: Array<{ Name?: string; Type?: string }> })
+    : {};
+  const accounts = acctJson.Accounts ?? [];
+  const cogs =
+    accounts.find((a) => a.Type === "DIRECTCOSTS" && /food|cogs|cost/i.test(a.Name ?? "")) ??
+    accounts.find((a) => a.Type === "DIRECTCOSTS");
+
+  return {
+    xeroTenantId: primary.tenantId,
+    orgName: primary.tenantName || `Xero Org ${primary.tenantId.slice(0, 8)}`,
+    accountsDiscovered: accounts.length,
+    mappedFoodCogs: cogs?.Name || "Direct Costs / Food COGS"
+  };
+}
+
+// ── Day-1 Payroll Register Sync (ADP / Gusto / Paychex / QBO Payroll CSV) ──
+
+export interface ParsedPayrollRegister {
+  readonly providerLabel: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly periodDays: number;
+  readonly employeeCount: number;
+  readonly hourlyRegularMillicents: bigint;
+  readonly hourlyOvertimeMillicents: bigint;
+  readonly salariedMillicents: bigint;
+  readonly employerBurdenMillicents: bigint;
+  readonly totalBurdenedLaborMillicents: bigint;
+  readonly effectiveBurdenBps: number;
+  readonly dailyProratedRegularMc: bigint;
+  readonly dailyProratedOvertimeMc: bigint;
+  readonly dailyProratedSalariedMc: bigint;
+  readonly dailyProratedBurdenMc: bigint;
+  readonly dailyProratedTotalMc: bigint;
+}
+
+export function parsePayrollRegisterCsv(csvText: string, providerLabel = "ADP / Gusto Payroll"): ParsedPayrollRegister {
+  const lines = csvText
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length < 2) {
+    throw new Error("EMPTY_PAYROLL_CSV");
+  }
+
+  const headers = lines[0]!.split(",").map((h) => h.replace(/^"|"$/g, "").trim().toLowerCase());
+  const idx = (patterns: RegExp[]): number => headers.findIndex((h) => patterns.some((p) => p.test(h)));
+
+  const startIdx = idx([/period.?start/, /start.?date/, /pay.?start/]);
+  const endIdx = idx([/period.?end/, /end.?date/, /pay.?end/, /check.?date/, /^date$/]);
+  const regIdx = idx([/reg.?pay/, /regular/, /hourly.?reg/]);
+  const otIdx = idx([/ot.?pay/, /overtime/, /hourly.?ot/]);
+  const salIdx = idx([/sal.?pay/, /salary/, /salaried/]);
+  const ficaIdx = idx([/er.?fica/, /employer.?fica/, /employer.?tax/, /payroll.?tax/]);
+  const futaIdx = idx([/futa/, /suta/, /unemployment/]);
+  const benIdx = idx([/er.?benefit/, /benefit/, /workers.?comp/, /health/]);
+
+  let periodStart = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  let periodEnd = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  let regMc = 0n;
+  let otMc = 0n;
+  let salMc = 0n;
+  let burdenMc = 0n;
+  let empCount = 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i]!.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+    if (cols.length < 2) continue;
+    if (i === 1) {
+      const sMatch = startIdx >= 0 ? cols[startIdx]?.match(/\d{4}-\d{2}-\d{2}/) : null;
+      const eMatch = endIdx >= 0 ? cols[endIdx]?.match(/\d{4}-\d{2}-\d{2}/) : null;
+      if (sMatch?.[0]) periodStart = sMatch[0];
+      if (eMatch?.[0]) periodEnd = eMatch[0];
+    }
+    const r = regIdx >= 0 ? parseUsdSafe(cols[regIdx]) : 0n;
+    const o = otIdx >= 0 ? parseUsdSafe(cols[otIdx]) : 0n;
+    const s = salIdx >= 0 ? parseUsdSafe(cols[salIdx]) : 0n;
+    const f1 = ficaIdx >= 0 ? parseUsdSafe(cols[ficaIdx]) : 0n;
+    const f2 = futaIdx >= 0 ? parseUsdSafe(cols[futaIdx]) : 0n;
+    const b = benIdx >= 0 ? parseUsdSafe(cols[benIdx]) : 0n;
+
+    if (r + o + s + f1 + f2 + b > 0n) {
+      regMc += r;
+      otMc += o;
+      salMc += s;
+      burdenMc += f1 + f2 + b;
+      empCount++;
+    }
+  }
+
+  const grossWagesMc = regMc + otMc + salMc;
+  if (grossWagesMc <= 0n) {
+    throw new Error("NO_WAGES_FOUND_IN_PAYROLL_CSV");
+  }
+  // If register did not include explicit employer taxes, apply conservative 11.5% FICA/FUTA/SUTA/WC baseline
+  if (burdenMc === 0n) {
+    burdenMc = (grossWagesMc * 1150n) / 10_000n;
+  }
+
+  const startMs = new Date(`${periodStart}T00:00:00Z`).getTime();
+  const endMs = new Date(`${periodEnd}T00:00:00Z`).getTime();
+  const rawDays = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
+    ? Math.round((endMs - startMs) / 86_400_000) + 1
+    : 14;
+  const periodDays = Math.max(1, Math.min(31, rawDays));
+  const dBig = BigInt(periodDays);
+
+  const totalBurdenedMc = grossWagesMc + burdenMc;
+  const effectiveBurdenBps = Number((burdenMc * 10_000n) / grossWagesMc);
+
+  return {
+    providerLabel,
+    periodStart,
+    periodEnd,
+    periodDays,
+    employeeCount: empCount,
+    hourlyRegularMillicents: regMc,
+    hourlyOvertimeMillicents: otMc,
+    salariedMillicents: salMc,
+    employerBurdenMillicents: burdenMc,
+    totalBurdenedLaborMillicents: totalBurdenedMc,
+    effectiveBurdenBps,
+    dailyProratedRegularMc: regMc / dBig,
+    dailyProratedOvertimeMc: otMc / dBig,
+    dailyProratedSalariedMc: salMc / dBig,
+    dailyProratedBurdenMc: burdenMc / dBig,
+    dailyProratedTotalMc: totalBurdenedMc / dBig
+  };
+}
+
+export async function writeDailyLaborToTenantSilo(params: {
+  readonly sql: Sql;
+  readonly tenantId: string;
+  readonly businessDate: string;
+  readonly payroll: ParsedPayrollRegister;
+  readonly sourceSystem: string;
+}): Promise<{ persisted: boolean; locationId: string | null }> {
+  const schemaName = resolveTenantSchemaName(params.tenantId);
+  if (!(await tenantSchemaExists(params.sql, schemaName))) {
+    return { persisted: false, locationId: null };
+  }
+  const locRows = (await params.sql.transaction([
+    params.sql.query(`SET LOCAL app.role = 'SYSTEM_WORKER'`),
+    params.sql.query(`SELECT id FROM "${schemaName}".locations ORDER BY created_at ASC LIMIT 1`)
+  ])) as [unknown, Array<{ id: string }>];
+  const targetLocId = locRows[1]?.[0]?.id ?? null;
+  if (!targetLocId) return { persisted: false, locationId: null };
+
+  const ledgerId = `dll_${targetLocId}_${params.businessDate.replace(/-/g, "_")}`;
+  await params.sql.transaction([
+    params.sql.query(`SET LOCAL app.role = 'SYSTEM_WORKER'`),
+    params.sql.query(
+      `INSERT INTO "${schemaName}".daily_labor_ledgers (
+         id, location_id, business_date,
+         hourly_regular_millicents, hourly_overtime_millicents,
+         salaried_prorated_millicents, employer_burden_bps,
+         employer_burden_millicents, source_system
+       ) VALUES ($1, $2, $3::date, $4::bigint, $5::bigint, $6::bigint, $7, $8::bigint, $9)
+       ON CONFLICT (location_id, business_date) DO UPDATE SET
+         hourly_regular_millicents = EXCLUDED.hourly_regular_millicents,
+         hourly_overtime_millicents = EXCLUDED.hourly_overtime_millicents,
+         salaried_prorated_millicents = EXCLUDED.salaried_prorated_millicents,
+         employer_burden_bps = EXCLUDED.employer_burden_bps,
+         employer_burden_millicents = EXCLUDED.employer_burden_millicents,
+         source_system = EXCLUDED.source_system`,
+      [
+        ledgerId,
+        targetLocId,
+        params.businessDate,
+        params.payroll.dailyProratedRegularMc.toString(),
+        params.payroll.dailyProratedOvertimeMc.toString(),
+        params.payroll.dailyProratedSalariedMc.toString(),
+        params.payroll.effectiveBurdenBps,
+        params.payroll.dailyProratedBurdenMc.toString(),
+        params.sourceSystem
+      ]
     )
   ]);
 

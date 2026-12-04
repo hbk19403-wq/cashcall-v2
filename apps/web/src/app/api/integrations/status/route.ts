@@ -1,13 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { clientIp, getControlDb, requireSession, writeAuditEvent } from "../../../../lib/server-auth";
-import { getProviderEnvStatus, getQboRedirectUri, getSquareRedirectUri } from "../../../../lib/live-integrations";
+import {
+  getCloverRedirectUri,
+  getProviderEnvStatus,
+  getQboRedirectUri,
+  getSquareRedirectUri,
+  getXeroRedirectUri
+} from "../../../../lib/live-integrations";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const DisconnectSchema = z.object({
-  provider: z.enum(["QBO", "SQUARE", "TOAST"])
+  provider: z.enum(["QBO", "SQUARE", "TOAST", "CLOVER", "XERO", "PAYROLL"])
 });
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
@@ -55,7 +61,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     envStatus,
     redirectUris: {
       qbo: getQboRedirectUri(origin),
-      square: getSquareRedirectUri(origin)
+      xero: getXeroRedirectUri(origin),
+      square: getSquareRedirectUri(origin),
+      clover: getCloverRedirectUri(origin)
     },
     toastInboundEmail: inboundEmail,
     connections

@@ -18,13 +18,18 @@ interface IntegrationsStatusResponse {
   readonly envStatus: {
     readonly qboConfigured: boolean;
     readonly qboEnv: string;
+    readonly xeroConfigured: boolean;
     readonly squareConfigured: boolean;
     readonly squareEnv: string;
+    readonly cloverConfigured: boolean;
+    readonly cloverEnv: string;
     readonly toastPartnerApiConfigured: boolean;
   };
   readonly redirectUris: {
     readonly qbo: string;
+    readonly xero: string;
     readonly square: string;
+    readonly clover: string;
   };
   readonly toastInboundEmail: string;
   readonly connections: readonly ConnectionRow[];
@@ -41,6 +46,16 @@ const SAMPLE_TOAST_EMAIL = [
   "3PD Commissions: $384.00"
 ].join("\n");
 
+const SAMPLE_ADP_PAYROLL_CSV = [
+  "period_start,period_end,employee_id,reg_pay,ot_pay,salary_pay,er_fica,er_futa_suta,er_benefits",
+  "2026-11-16,2026-11-29,GM-01,0.00,0.00,3200.00,244.80,32.00,280.00",
+  "2026-11-16,2026-11-29,CHEF-02,0.00,0.00,2950.00,225.68,29.50,240.00",
+  "2026-11-16,2026-11-29,LINE-03,1840.00,312.50,0.00,164.67,45.20,0.00",
+  "2026-11-16,2026-11-29,LINE-04,1720.00,195.00,0.00,146.50,40.10,0.00",
+  "2026-11-16,2026-11-29,FOH-05,1480.00,84.00,0.00,119.65,34.40,0.00",
+  "2026-11-16,2026-11-29,DISH-06,1360.00,142.00,0.00,114.90,32.80,0.00"
+].join("\n");
+
 export function LiveIntegrationsConsole() {
   const [statusData, setStatusData] = useState<IntegrationsStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,6 +66,12 @@ export function LiveIntegrationsConsole() {
   const [toastRawText, setToastRawText] = useState("");
   const [toastStoreName, setToastStoreName] = useState("");
   const [toastGuid, setToastGuid] = useState("");
+
+  // Payroll Day-1 Live Importer state
+  const [payrollProvider, setPayrollProvider] = useState<
+    "ADP Run / WFN" | "Gusto" | "QuickBooks Payroll" | "Paychex" | "Other"
+  >("ADP Run / WFN");
+  const [payrollCsvText, setPayrollCsvText] = useState("");
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -77,12 +98,22 @@ export function LiveIntegrationsConsole() {
     } else if (setup === "QBO_ENV_REQUIRED") {
       setBanner({
         tone: "warn",
-        text: "QuickBooks Online OAuth is wired and ready — add INTUIT_CLIENT_ID & INTUIT_CLIENT_SECRET in Vercel Env Vars to enable 1-click Intuit sign-in."
+        text: "QuickBooks Online OAuth is wired and ready — add INTUIT_CLIENT_ID & INTUIT_CLIENT_SECRET in Vercel to enable 1-click Intuit sign-in."
       });
     } else if (setup === "SQUARE_ENV_REQUIRED") {
       setBanner({
         tone: "warn",
-        text: "Square POS OAuth is wired and ready — add SQUARE_APPLICATION_ID & SQUARE_APPLICATION_SECRET in Vercel Env Vars to enable 1-click Square sign-in."
+        text: "Square POS OAuth is wired and ready — add SQUARE_APPLICATION_ID & SQUARE_APPLICATION_SECRET in Vercel."
+      });
+    } else if (setup === "CLOVER_ENV_REQUIRED") {
+      setBanner({
+        tone: "warn",
+        text: "Clover POS OAuth is wired and ready — add CLOVER_APP_ID & CLOVER_APP_SECRET in Vercel to enable 1-click Clover sign-in."
+      });
+    } else if (setup === "XERO_ENV_REQUIRED") {
+      setBanner({
+        tone: "warn",
+        text: "Xero Accounting OAuth is wired and ready — add XERO_CLIENT_ID & XERO_CLIENT_SECRET in Vercel to enable 1-click Xero sign-in."
       });
     } else if (err) {
       setBanner({ tone: "err", text: `Integration notice: ${err}` });
@@ -94,15 +125,23 @@ export function LiveIntegrationsConsole() {
     statusData?.connections.find((c) => c.provider === provider && c.status === "CONNECTED");
 
   const qboConn = findConn("QBO");
+  const xeroConn = findConn("XERO");
   const squareConn = findConn("SQUARE");
+  const cloverConn = findConn("CLOVER");
   const toastConn = findConn("TOAST");
+  const payrollConn = findConn("PAYROLL");
 
-  const handleSync = async (provider: "QBO" | "SQUARE") => {
+  const handleSync = async (provider: "QBO" | "XERO" | "SQUARE" | "CLOVER") => {
     setBusyProvider(provider);
     setBanner(null);
     try {
-      const endpoint = provider === "QBO" ? "/api/integrations/qbo/sync" : "/api/integrations/square/sync";
-      const res = await fetch(endpoint, {
+      const endpointMap = {
+        QBO: "/api/integrations/qbo/sync",
+        XERO: "/api/integrations/xero/sync",
+        SQUARE: "/api/integrations/square/sync",
+        CLOVER: "/api/integrations/clover/sync"
+      } as const;
+      const res = await fetch(endpointMap[provider], {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({})
@@ -119,7 +158,7 @@ export function LiveIntegrationsConsole() {
     }
   };
 
-  const handleDisconnect = async (provider: "QBO" | "SQUARE" | "TOAST") => {
+  const handleDisconnect = async (provider: "QBO" | "XERO" | "SQUARE" | "CLOVER" | "TOAST" | "PAYROLL") => {
     setBusyProvider(provider);
     try {
       const res = await fetch("/api/integrations/status", {
@@ -128,7 +167,7 @@ export function LiveIntegrationsConsole() {
         body: JSON.stringify({ provider })
       });
       if (res.ok) {
-        setBanner({ tone: "warn", text: `Disconnected ${provider} and zeroed encrypted OAuth tokens.` });
+        setBanner({ tone: "warn", text: `Disconnected ${provider} and zeroed encrypted tokens.` });
         await loadStatus();
       }
     } finally {
@@ -165,7 +204,7 @@ export function LiveIntegrationsConsole() {
       } else {
         setBanner({
           tone: "ok",
-          text: `✓ Toast sales synced (${json.summary?.netSalesFormatted ?? ""} for ${json.summary?.businessDate ?? ""}) directly into your isolated Neon dashboard & 6:00 AM daily profit brief.`
+          text: `✓ Toast sales synced (${json.summary?.netSalesFormatted ?? ""} for ${json.summary?.businessDate ?? ""}) directly into your isolated Neon dashboard & 6:00 AM brief.`
         });
         setToastRawText("");
         await loadStatus();
@@ -175,10 +214,69 @@ export function LiveIntegrationsConsole() {
     }
   };
 
-  const handleToastFileUpload = async (file: File) => {
-    const text = await file.text();
-    setToastRawText(text);
-    setBanner({ tone: "ok", text: `Loaded ${file.name} — click 'Sync Toast Sales to Ledger' to ingest.` });
+  const handlePayrollImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payrollCsvText.trim()) {
+      setBanner({ tone: "err", text: "Upload or paste a payroll register CSV (or click Load Sample ADP Payroll) first." });
+      return;
+    }
+    setBusyProvider("PAYROLL");
+    setBanner(null);
+    try {
+      const res = await fetch("/api/integrations/payroll/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providerName: payrollProvider,
+          csvText: payrollCsvText
+        })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+        summary?: {
+          dailyProratedLaborFormatted?: string;
+          effectiveBurdenPct?: string;
+          employeeCount?: number;
+        };
+      };
+      if (!res.ok) {
+        setBanner({ tone: "err", text: json.message ?? json.error ?? "Payroll CSV import failed." });
+      } else {
+        setBanner({
+          tone: "ok",
+          text: `✓ ${payrollProvider} burdened labor synced (${json.summary?.employeeCount ?? 0} staff · ${json.summary?.dailyProratedLaborFormatted ?? ""}/day · ${json.summary?.effectiveBurdenPct ?? ""} employer burden) into your isolated Neon ledger.`
+        });
+        setPayrollCsvText("");
+        await loadStatus();
+      }
+    } finally {
+      setBusyProvider(null);
+    }
+  };
+
+  const handleSendTestBrief = async () => {
+    setBusyProvider("BRIEF");
+    setBanner(null);
+    try {
+      const res = await fetch("/api/notifications/send-digest", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        sentTo?: string;
+        reason?: string;
+      };
+      if (res.ok && data.ok) {
+        setBanner({
+          tone: "ok",
+          text: `✓ Live 6:00 AM Daily Profit Brief emailed to ${data.sentTo ?? "your inbox"} via Resend!`
+        });
+      } else {
+        setBanner({ tone: "err", text: `Could not send live brief right now (${data.reason ?? res.status}).` });
+      }
+    } finally {
+      setBusyProvider(null);
+    }
   };
 
   const copyText = (value: string, label: string) => {
@@ -219,61 +317,34 @@ export function LiveIntegrationsConsole() {
           <section className="cc-card" style={{ marginBottom: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 18 }}>QuickBooks Online (Intuit)</h2>
+                <h2 style={{ margin: 0, fontSize: 17 }}>QuickBooks Online (Intuit)</h2>
                 <span className={qboConn ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
-                  {qboConn ? "CONNECTED" : statusData?.envStatus.qboConfigured ? "OAUTH READY" : "ENV SETUP NEEDED"}
+                  {qboConn ? "CONNECTED" : statusData?.envStatus.qboConfigured ? `OAUTH READY (${statusData.envStatus.qboEnv})` : "ENV SETUP"}
                 </span>
               </div>
-              <p style={{ fontSize: 12.5, color: "#94a3b8", margin: "8px 0" }}>
-                Two-way idempotent Bill &amp; Daily Sales JE sync (`±$0.02` math gate) with per-tenant AES-256-GCM encrypted Intuit OAuth 2.0 tokens.
+              <p style={{ fontSize: 12, color: "#94a3b8", margin: "8px 0" }}>
+                Two-way idempotent Bill &amp; Daily Sales JE sync (±$0.02 math gate) via encrypted Intuit OAuth 2.0.
               </p>
               {qboConn ? (
                 <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 12, color: "#cbd5e1" }}>
-                  <div>
-                    <strong>Company:</strong> {qboConn.external_account_name ?? "Connected QBO Realm"}
-                  </div>
-                  <div>
-                    <strong>Realm ID:</strong> <code>{qboConn.external_account_id}</code> ({qboConn.environment})
-                  </div>
-                  {qboConn.last_sync_at && (
-                    <div style={{ color: "#34d399", marginTop: 4 }}>
-                      Last synced: {new Date(qboConn.last_sync_at).toLocaleString()}
-                    </div>
-                  )}
+                  <div><strong>Company:</strong> {qboConn.external_account_name}</div>
+                  <div><strong>Realm:</strong> <code>{qboConn.external_account_id}</code> ({qboConn.environment})</div>
                 </div>
               ) : (
                 statusData && (
-                  <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 11.5, color: "#94a3b8" }}>
-                    <div>
-                      <strong>Redirect URI:</strong> <code>{statusData.redirectUris.qbo}</code>
-                    </div>
-                    {!statusData.envStatus.qboConfigured && (
-                      <div style={{ marginTop: 4, color: "#fbbf24" }}>
-                        Add <code>INTUIT_CLIENT_ID</code> &amp; <code>INTUIT_CLIENT_SECRET</code> in Vercel to activate live OAuth.
-                      </div>
-                    )}
+                  <div style={{ background: "#0b1220", padding: 8, borderRadius: 8, fontSize: 11, color: "#94a3b8", wordBreak: "break-all" }}>
+                    Callback: <code>{statusData.redirectUris.qbo}</code>
                   </div>
                 )
               )}
             </div>
-
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {qboConn ? (
                 <>
-                  <button
-                    type="button"
-                    className="cc-btn-primary"
-                    disabled={busyProvider === "QBO"}
-                    onClick={() => void handleSync("QBO")}
-                  >
-                    {busyProvider === "QBO" ? "Syncing QBO..." : "Sync COA & Bills Now"}
+                  <button type="button" className="cc-btn-primary" disabled={busyProvider === "QBO"} onClick={() => void handleSync("QBO")}>
+                    {busyProvider === "QBO" ? "Syncing..." : "Sync COA & Bills"}
                   </button>
-                  <button
-                    type="button"
-                    className="cc-btn-print"
-                    disabled={busyProvider === "QBO"}
-                    onClick={() => void handleDisconnect("QBO")}
-                  >
+                  <button type="button" className="cc-btn-print" disabled={busyProvider === "QBO"} onClick={() => void handleDisconnect("QBO")}>
                     Disconnect
                   </button>
                 </>
@@ -285,65 +356,80 @@ export function LiveIntegrationsConsole() {
             </div>
           </section>
 
-          {/* 2. SQUARE POS LIVE OAUTH 2.0 */}
+          {/* 2. XERO ACCOUNTING LIVE OAUTH 2.0 */}
           <section className="cc-card" style={{ marginBottom: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 18 }}>Square POS</h2>
-                <span className={squareConn ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
-                  {squareConn ? "CONNECTED" : statusData?.envStatus.squareConfigured ? "OAUTH READY" : "ENV SETUP NEEDED"}
+                <h2 style={{ margin: 0, fontSize: 17 }}>Xero Accounting</h2>
+                <span className={xeroConn ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
+                  {xeroConn ? "CONNECTED" : statusData?.envStatus.xeroConfigured ? "OAUTH READY" : "ENV SETUP"}
                 </span>
               </div>
-              <p style={{ fontSize: 12.5, color: "#94a3b8", margin: "8px 0" }}>
-                Live Square OAuth 2.0 daily sales &amp; tips pull directly into your isolated Neon tenant ledger for your 6:00 AM daily profit brief.
+              <p style={{ fontSize: 12, color: "#94a3b8", margin: "8px 0" }}>
+                Live Xero OAuth 2.0 Chart of Accounts discovery &amp; Direct Costs / AP Bill mapping.
               </p>
-              {squareConn ? (
+              {xeroConn ? (
                 <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 12, color: "#cbd5e1" }}>
-                  <div>
-                    <strong>Merchant:</strong> {squareConn.external_account_name ?? "Square Location"}
-                  </div>
-                  <div>
-                    <strong>Merchant ID:</strong> <code>{squareConn.external_account_id}</code> ({squareConn.environment})
-                  </div>
-                  {squareConn.last_sync_at && (
-                    <div style={{ color: "#34d399", marginTop: 4 }}>
-                      Last synced: {new Date(squareConn.last_sync_at).toLocaleString()}
-                    </div>
-                  )}
+                  <div><strong>Org:</strong> {xeroConn.external_account_name}</div>
                 </div>
               ) : (
                 statusData && (
-                  <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 11.5, color: "#94a3b8" }}>
-                    <div>
-                      <strong>Redirect URI:</strong> <code>{statusData.redirectUris.square}</code>
-                    </div>
-                    {!statusData.envStatus.squareConfigured && (
-                      <div style={{ marginTop: 4, color: "#fbbf24" }}>
-                        Add <code>SQUARE_APPLICATION_ID</code> &amp; <code>SQUARE_APPLICATION_SECRET</code> in Vercel to activate live OAuth.
-                      </div>
-                    )}
+                  <div style={{ background: "#0b1220", padding: 8, borderRadius: 8, fontSize: 11, color: "#94a3b8", wordBreak: "break-all" }}>
+                    Callback: <code>{statusData.redirectUris.xero}</code>
                   </div>
                 )
               )}
             </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {xeroConn ? (
+                <>
+                  <button type="button" className="cc-btn-primary" disabled={busyProvider === "XERO"} onClick={() => void handleSync("XERO")}>
+                    {busyProvider === "XERO" ? "Syncing..." : "Sync Xero COA"}
+                  </button>
+                  <button type="button" className="cc-btn-print" disabled={busyProvider === "XERO"} onClick={() => void handleDisconnect("XERO")}>
+                    Disconnect
+                  </button>
+                </>
+              ) : (
+                <a href="/api/integrations/xero/connect" className="cc-btn-primary" style={{ textDecoration: "none" }}>
+                  Connect Xero Accounting →
+                </a>
+              )}
+            </div>
+          </section>
 
+          {/* 3. SQUARE POS LIVE PRODUCTION OAUTH 2.0 */}
+          <section className="cc-card" style={{ marginBottom: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 17 }}>Square POS</h2>
+                <span className={squareConn ? "cc-badge cc-badge-ok" : statusData?.envStatus.squareConfigured ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
+                  {squareConn ? "CONNECTED" : statusData?.envStatus.squareConfigured ? `LIVE ${statusData.envStatus.squareEnv}` : "ENV SETUP"}
+                </span>
+              </div>
+              <p style={{ fontSize: 12, color: "#94a3b8", margin: "8px 0" }}>
+                Production Square OAuth 2.0 + automated nightly 6:00 AM sales &amp; tips pull straight to Neon.
+              </p>
+              {squareConn ? (
+                <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 12, color: "#cbd5e1" }}>
+                  <div><strong>Merchant:</strong> {squareConn.external_account_name}</div>
+                  <div><strong>ID:</strong> <code>{squareConn.external_account_id}</code></div>
+                </div>
+              ) : (
+                statusData && (
+                  <div style={{ background: "#0b1220", padding: 8, borderRadius: 8, fontSize: 11, color: "#94a3b8", wordBreak: "break-all" }}>
+                    Callback: <code>{statusData.redirectUris.square}</code>
+                  </div>
+                )
+              )}
+            </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {squareConn ? (
                 <>
-                  <button
-                    type="button"
-                    className="cc-btn-primary"
-                    disabled={busyProvider === "SQUARE"}
-                    onClick={() => void handleSync("SQUARE")}
-                  >
-                    {busyProvider === "SQUARE" ? "Pulling Sales..." : "Pull Yesterday's Sales"}
+                  <button type="button" className="cc-btn-primary" disabled={busyProvider === "SQUARE"} onClick={() => void handleSync("SQUARE")}>
+                    {busyProvider === "SQUARE" ? "Pulling..." : "Pull Yesterday's Sales"}
                   </button>
-                  <button
-                    type="button"
-                    className="cc-btn-print"
-                    disabled={busyProvider === "SQUARE"}
-                    onClick={() => void handleDisconnect("SQUARE")}
-                  >
+                  <button type="button" className="cc-btn-print" disabled={busyProvider === "SQUARE"} onClick={() => void handleDisconnect("SQUARE")}>
                     Disconnect
                   </button>
                 </>
@@ -354,23 +440,63 @@ export function LiveIntegrationsConsole() {
               )}
             </div>
           </section>
+
+          {/* 4. CLOVER POS LIVE OAUTH 2.0 */}
+          <section className="cc-card" style={{ marginBottom: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 17 }}>Clover POS</h2>
+                <span className={cloverConn ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-warn"}>
+                  {cloverConn ? "CONNECTED" : statusData?.envStatus.cloverConfigured ? `OAUTH READY (${statusData.envStatus.cloverEnv})` : "ENV SETUP"}
+                </span>
+              </div>
+              <p style={{ fontSize: 12, color: "#94a3b8", margin: "8px 0" }}>
+                Clover OAuth 2.0 daily order &amp; gross sales ingestion directly into your isolated tenant ledger.
+              </p>
+              {cloverConn ? (
+                <div style={{ background: "#0b1220", padding: 10, borderRadius: 8, fontSize: 12, color: "#cbd5e1" }}>
+                  <div><strong>Merchant:</strong> {cloverConn.external_account_name}</div>
+                </div>
+              ) : (
+                statusData && (
+                  <div style={{ background: "#0b1220", padding: 8, borderRadius: 8, fontSize: 11, color: "#94a3b8", wordBreak: "break-all" }}>
+                    Callback: <code>{statusData.redirectUris.clover}</code>
+                  </div>
+                )
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {cloverConn ? (
+                <>
+                  <button type="button" className="cc-btn-primary" disabled={busyProvider === "CLOVER"} onClick={() => void handleSync("CLOVER")}>
+                    {busyProvider === "CLOVER" ? "Pulling..." : "Pull Yesterday's Sales"}
+                  </button>
+                  <button type="button" className="cc-btn-print" disabled={busyProvider === "CLOVER"} onClick={() => void handleDisconnect("CLOVER")}>
+                    Disconnect
+                  </button>
+                </>
+              ) : (
+                <a href="/api/integrations/clover/connect" className="cc-btn-primary" style={{ textDecoration: "none" }}>
+                  Connect Clover POS →
+                </a>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
-      {/* 3. TOAST POS — DAY-1 LIVE SYNC (NO PARTNER WAITLIST REQUIRED) */}
+      {/* 5. TOAST POS — DAY-1 LIVE SYNC */}
       <form className="cc-card" style={{ marginBottom: 0 }} onSubmit={(e) => void handleToastImport(e)}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>
-              Toast POS — Day-1 Zero-Wait Sync (Automated Daily Email + CSV)
+              Toast POS — Day-1 Zero-Wait Sales Sync (Automated Email + CSV)
             </h2>
             <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
-              Works immediately without waiting weeks for Toast Partner API approval. Forward Toast&apos;s built-in Daily Sales Summary email to your private CashCall alias or upload/paste a Toast CSV below.
+              No multi-week Toast Partner API waitlist. Forward Toast&apos;s built-in Daily Sales Summary email or paste/upload a Toast CSV below.
             </p>
           </div>
-          <span className={toastConn ? "cc-badge cc-badge-ok" : "cc-badge cc-badge-ok"}>
-            {toastConn ? "LIVE SYNCED" : "DAY-1 READY"}
-          </span>
+          <span className="cc-badge cc-badge-ok">{toastConn ? "LIVE SYNCED" : "DAY-1 READY"}</span>
         </div>
 
         {statusData && (
@@ -389,7 +515,7 @@ export function LiveIntegrationsConsole() {
             }}
           >
             <div style={{ fontSize: 12.5 }}>
-              <span style={{ color: "#94a3b8" }}>Your Private Toast Auto-Forward Email: </span>
+              <span style={{ color: "#94a3b8" }}>Private Toast Auto-Forward Email: </span>
               <code style={{ color: "#34d399", fontWeight: 700 }}>{statusData.toastInboundEmail}</code>
             </div>
             <button
@@ -404,23 +530,13 @@ export function LiveIntegrationsConsole() {
         )}
 
         <div className="cc-grid" style={{ marginBottom: 10 }}>
-          <input
-            className="cc-input"
-            placeholder="Store Name (optional, e.g. Midtown Kitchen)"
-            value={toastStoreName}
-            onChange={(e) => setToastStoreName(e.target.value)}
-          />
-          <input
-            className="cc-input"
-            placeholder="Toast Restaurant GUID (optional for Partner API)"
-            value={toastGuid}
-            onChange={(e) => setToastGuid(e.target.value)}
-          />
+          <input className="cc-input" placeholder="Store Name (optional)" value={toastStoreName} onChange={(e) => setToastStoreName(e.target.value)} />
+          <input className="cc-input" placeholder="Toast Restaurant GUID (optional)" value={toastGuid} onChange={(e) => setToastGuid(e.target.value)} />
         </div>
 
         <textarea
           className="cc-input"
-          rows={5}
+          rows={4}
           placeholder="Paste Toast Daily Sales Summary email text OR Toast Sales Summary CSV here..."
           value={toastRawText}
           onChange={(e) => setToastRawText(e.target.value)}
@@ -429,7 +545,7 @@ export function LiveIntegrationsConsole() {
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="submit" className="cc-btn-primary" disabled={busyProvider === "TOAST"}>
-            {busyProvider === "TOAST" ? "Syncing Toast Sales..." : "Sync Toast Sales to Isolated Ledger →"}
+            {busyProvider === "TOAST" ? "Syncing Toast Sales..." : "Sync Toast Sales to Ledger →"}
           </button>
           <label className="cc-btn-print" style={{ cursor: "pointer", display: "inline-block" }}>
             Upload Toast CSV
@@ -439,17 +555,97 @@ export function LiveIntegrationsConsole() {
               style={{ display: "none" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void handleToastFileUpload(file);
+                if (file) {
+                  void file.text().then((t) => {
+                    setToastRawText(t);
+                    setBanner({ tone: "ok", text: `Loaded ${file.name} — click Sync Toast Sales to ingest.` });
+                  });
+                }
                 e.target.value = "";
               }}
             />
           </label>
+          <button type="button" className="cc-btn-print" onClick={() => setToastRawText(SAMPLE_TOAST_EMAIL)}>
+            Load Sample Toast Summary
+          </button>
+        </div>
+      </form>
+
+      {/* 6. ADP / GUSTO / PAYCHEX — DAY-1 BURDENED LABOR SYNC */}
+      <form className="cc-card" style={{ marginBottom: 0 }} onSubmit={(e) => void handlePayrollImport(e)}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18 }}>
+              ADP / Gusto / Paychex Payroll — Day-1 Burdened Labor Sync (CSV)
+            </h2>
+            <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
+              Completes your Prime Cost Triangle (POS Sales + Invoices + Burdened Labor). Prorates regular, overtime, salary &amp; employer FICA/FUTA/benefits straight into your isolated Neon labor ledger.
+            </p>
+          </div>
+          <span className="cc-badge cc-badge-ok">{payrollConn ? "LIVE SYNCED" : "DAY-1 READY"}</span>
+        </div>
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <select
+            className="cc-select"
+            style={{ width: 220 }}
+            value={payrollProvider}
+            onChange={(e) =>
+              setPayrollProvider(
+                e.target.value as "ADP Run / WFN" | "Gusto" | "QuickBooks Payroll" | "Paychex" | "Other"
+              )
+            }
+          >
+            <option value="ADP Run / WFN">ADP Run / Workforce Now</option>
+            <option value="Gusto">Gusto Payroll</option>
+            <option value="QuickBooks Payroll">QuickBooks Payroll</option>
+            <option value="Paychex">Paychex Flex</option>
+            <option value="Other">Other Payroll CSV</option>
+          </select>
+          <label className="cc-btn-print" style={{ cursor: "pointer", display: "inline-block" }}>
+            Upload Payroll Register CSV
+            <input
+              type="file"
+              accept=".csv,.txt"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  void file.text().then((t) => {
+                    setPayrollCsvText(t);
+                    setBanner({ tone: "ok", text: `Loaded ${file.name} — click Sync Burdened Labor to ingest.` });
+                  });
+                }
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button type="button" className="cc-btn-print" onClick={() => setPayrollCsvText(SAMPLE_ADP_PAYROLL_CSV)}>
+            Load Sample ADP Payroll Register
+          </button>
+        </div>
+
+        <textarea
+          className="cc-input"
+          rows={4}
+          placeholder="period_start,period_end,employee_id,reg_pay,ot_pay,salary_pay,er_fica,er_futa_suta,er_benefits"
+          value={payrollCsvText}
+          onChange={(e) => setPayrollCsvText(e.target.value)}
+          style={{ marginBottom: 10 }}
+        />
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+          <button type="submit" className="cc-btn-primary" disabled={busyProvider === "PAYROLL"}>
+            {busyProvider === "PAYROLL" ? "Syncing Labor..." : "Sync Burdened Labor to Ledger →"}
+          </button>
           <button
             type="button"
             className="cc-btn-print"
-            onClick={() => setToastRawText(SAMPLE_TOAST_EMAIL)}
+            style={{ borderColor: "#10b981", color: "#34d399" }}
+            disabled={busyProvider === "BRIEF"}
+            onClick={() => void handleSendTestBrief()}
           >
-            Load Sample Toast Summary
+            {busyProvider === "BRIEF" ? "Emailing Brief..." : "⚡ Send Live 6:00 AM Profit Brief to My Email Now →"}
           </button>
         </div>
       </form>

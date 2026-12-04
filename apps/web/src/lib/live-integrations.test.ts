@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCloverAuthorizeUrl,
   buildQboAuthorizeUrl,
   buildSquareAuthorizeUrl,
+  buildXeroAuthorizeUrl,
   decryptIntegrationTokens,
   encryptIntegrationTokens,
+  parsePayrollRegisterCsv,
   parseToastDailySalesInput
 } from "./live-integrations";
 
@@ -96,5 +99,37 @@ describe("live-integrations (QBO OAuth, Square OAuth, Toast Day-1 Sync & AES-256
     expect(parsedEmail.businessDate).toBe("2026-12-01");
     expect(parsedEmail.netSalesMillicents).toBe(721_050_000n);
     expect(parsedEmail.thirdPartyCommMillicents).toBe(32_500_000n);
+  });
+
+  it("builds Clover & Xero OAuth 2.0 URLs and parses ADP/Gusto payroll registers into prorated daily burdened labor", () => {
+    const cloverUrl = buildCloverAuthorizeUrl({
+      state: "clv_state_123456",
+      origin: "https://cashcall.io",
+      appId: "CLV_APP_99",
+      env: "PRODUCTION"
+    });
+    expect(cloverUrl).toContain("https://www.clover.com/oauth/v2/authorize?");
+    expect(cloverUrl).toContain("client_id=CLV_APP_99");
+
+    const xeroUrl = buildXeroAuthorizeUrl({
+      state: "xero_state_123456",
+      origin: "https://cashcall.io",
+      clientId: "XERO_CLIENT_88"
+    });
+    expect(xeroUrl).toContain("https://login.xero.com/identity/connect/authorize?");
+    expect(xeroUrl).toContain("accounting.transactions");
+
+    const adpCsv = [
+      "period_start,period_end,employee_id,reg_pay,ot_pay,salary_pay,er_fica,er_futa_suta,er_benefits",
+      "2026-11-16,2026-11-29,GM-01,0.00,0.00,2800.00,214.20,28.00,200.00",
+      "2026-11-16,2026-11-29,LINE-02,2000.00,200.00,0.00,168.30,42.00,0.00"
+    ].join("\n");
+    const payroll = parsePayrollRegisterCsv(adpCsv, "ADP Run");
+    expect(payroll.periodDays).toBe(14);
+    expect(payroll.employeeCount).toBe(2);
+    // Gross = $5,000 -> 500,000,000 mc; Burden = $652.50 -> 65,250,000 mc; Total = $5,652.50
+    expect(payroll.totalBurdenedLaborMillicents).toBe(565_250_000n);
+    expect(payroll.effectiveBurdenBps).toBe(1305);
+    expect(payroll.dailyProratedTotalMc).toBe(565_250_000n / 14n);
   });
 });
