@@ -158,8 +158,10 @@ function parseCurrencyToMillicents(raw: string): bigint | null {
 }
 
 function extractInvoiceNumber(text: string): string | null {
-  const m = text.match(/(?:invoice\s*(?:#|no\.?|number)?|inv\s*#?)\s*[:#-]?\s*([A-Z0-9-]{4,20})/i);
-  return m?.[1]?.trim() ?? null;
+  const m = text.match(/\b(?:invoice\s*(?:#|no\.?|number)\s*[:#-]?|inv\s*#)\s*([A-Z0-9-]{4,20})\b/i);
+  if (m?.[1] && /\d/.test(m[1])) return m[1].trim();
+  const tokenMatch = text.match(/\b((?:INV|RD|SYS|USF|PFG)[-_]?\d{4,12})\b/i);
+  return tokenMatch?.[1]?.trim() ?? null;
 }
 
 function extractTotalMillicents(text: string): bigint | null {
