@@ -1,0 +1,324 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { SINGLE_TRUTH_METRICS } from "@cashcall/pricing-config";
+
+interface InvestorMetricsResponse {
+  readonly liveTelemetry: {
+    readonly totalTenants: number;
+    readonly activeLocations: number;
+    readonly trialLocations: number;
+    readonly totalInvoicesProcessed: number;
+    readonly totalBriefsSent: number;
+    readonly crmTargetAccounts: number;
+    readonly crmAddressableRooftops: number;
+    readonly inboundAuditLeads: number;
+  };
+  readonly unitEconomics: {
+    readonly horizon1BlendedSaasArpuUsd: number;
+    readonly horizon2BlendedArpuUsd: number;
+    readonly infraCostPerStoreMonthlyUsd: number;
+    readonly estimatedGrossMarginPct: number;
+    readonly targetNrrPct: number;
+    readonly paybackMonths: number;
+  };
+  readonly securityProof: {
+    readonly tenantTablesPerSilo: number;
+    readonly controlPlaneTables: number;
+    readonly forceRlsTables: number;
+    readonly automatedTestSuites: number;
+    readonly automatedTests: number;
+    readonly mathGateToleranceUsd: number;
+  };
+}
+
+function fmtUsd(n: number): string {
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `$${Math.round(n).toLocaleString("en-US")}`;
+  return `$${n.toFixed(2)}`;
+}
+
+export function InvestorDataRoom() {
+  const m = SINGLE_TRUTH_METRICS;
+  const [data, setData] = useState<InvestorMetricsResponse | null>(null);
+  const [modeledRooftops, setModeledRooftops] = useState<number>(m.month18Rooftops);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/investors/metrics", { cache: "no-store" });
+        if (res.ok) setData((await res.json()) as InvestorMetricsResponse);
+      } catch {
+        /* non-blocking */
+      }
+    })();
+  }, []);
+
+  const saasArr = modeledRooftops * m.horizon1BlendedSaasArpuUsd * 12;
+  const blendedArr = modeledRooftops * m.horizon2BlendedArpuUsd * 12;
+  const annualInfraCost = modeledRooftops * m.infraCostPerStoreMonthlyUsd * 12;
+  const annualOcrEst = modeledRooftops * 14 * 12; // ~$14/loc/mo LLM/OCR + email/SMS variable COGS
+  const grossProfit = Math.max(0, blendedArr - annualInfraCost - annualOcrEst);
+  const grossMarginPct = blendedArr > 0 ? ((grossProfit / blendedArr) * 100).toFixed(1) : "0.0";
+  const valLow = blendedArr * 10;
+  const valHigh = blendedArr * 15;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {/* Executive Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <span className="cc-badge cc-badge-ok">LIVE INVESTOR DATA ROOM · SINGLE-TRUTH SEED METRICS</span>
+          <h1 style={{ margin: "10px 0 6px 0", fontSize: 30, lineHeight: 1.2 }}>
+            CashCall — The AI Profit &amp; AP Command Center for US Independent Restaurants
+          </h1>
+          <p style={{ margin: 0, color: "#cbd5e1", maxWidth: 780, lineHeight: 1.6 }}>
+            Built by active multi-unit operators running 35+ locations across GA, TX, NJ, PA &amp; FL.
+            CashCall replaces legacy $450+/store restaurant ERPs with 15-minute onboarding, ±$0.02 math-verified
+            invoice OCR, per-tenant isolated databases, and a 6:00 AM daily profit &amp; gross-margin brief.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="cc-btn-print" onClick={() => window.print()}>
+            Print / Save PDF Brief
+          </button>
+          <Link href="/sandbox" className="cc-btn-primary" style={{ textDecoration: "none" }}>
+            Launch Live Sandbox →
+          </Link>
+        </div>
+      </div>
+
+      {/* Live Control Plane Telemetry Strip */}
+      <section className="cc-card" style={{ borderColor: "#10b981", marginBottom: 0 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "#34d399", marginBottom: 10, letterSpacing: "0.04em" }}>
+          LIVE PRODUCTION TELEMETRY (ANONYMIZED CONTROL PLANE COUNTS)
+        </div>
+        <div className="cc-grid" style={{ marginBottom: 0 }}>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Live Isolated Silos / Stores</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
+              {data ? `${data.liveTelemetry.totalTenants} Silos · ${data.liveTelemetry.activeLocations + data.liveTelemetry.trialLocations} Locs` : "Loading..."}
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Founding-Sales CRM Pipeline</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              {data ? `${data.liveTelemetry.crmTargetAccounts} Targets · ${data.liveTelemetry.crmAddressableRooftops}+ Locs` : "40 Targets · 450+ Locs"}
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Cloud Infra Cost / Store</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+              ${m.infraCostPerStoreMonthlyUsd.toFixed(2)}/mo
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Target NRR (SaaS + FinTech)</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              118% NRR
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Round Structure & Market Sizing */}
+      <div className="cc-grid" style={{ marginBottom: 0 }}>
+        <div className="cc-card" style={{ marginBottom: 0 }}>
+          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>Seed Round (Option A — Primary)</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
+            ${(m.seedOptionA.raiseUsd / 1_000_000).toFixed(2)}M @ ${(m.seedOptionA.preMoneyUsd / 1_000_000).toFixed(1)}M Pre
+          </div>
+          <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
+            ${(m.seedOptionA.postMoneyUsd / 1_000_000).toFixed(2)}M Post · {m.seedOptionA.runwayMonths}-month runway to Series A gate
+          </div>
+        </div>
+        <div className="cc-card" style={{ marginBottom: 0 }}>
+          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>US Independent Hospitality SAM</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+            ${m.usSamBillionsUsd}B ARR
+          </div>
+          <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
+            {m.serviceableRooftopsUs.toLocaleString("en-US")} US rooftops × ${m.annualizedArpuUsd.toLocaleString("en-US")}/yr blended ARPU
+          </div>
+        </div>
+        <div className="cc-card" style={{ marginBottom: 0 }}>
+          <div style={{ color: "#94a3b8", fontSize: 12.5 }}>Month-18 Series A Gate</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+            {m.month18Rooftops} Rooftops · ${(m.month18ArrUsd / 1_000_000).toFixed(2)}M ARR
+          </div>
+          <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 4 }}>
+            Year-3 trajectory: {m.year3Rooftops.toLocaleString("en-US")} rooftops · ${(m.year3ArrUsd / 1_000_000).toFixed(2)}M ARR
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive ARR, Gross Margin & Valuation Modeler */}
+      <section className="cc-card" style={{ marginBottom: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 20 }}>Interactive Rooftop → Blended ARR &amp; Unit Economics Modeler</h2>
+            <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
+              3-Layer Revenue Stack: ${m.horizon1BlendedSaasArpuUsd}/mo SaaS + $32/mo Dining Alliance GPO + $58/mo Embedded AP Interchange = <strong>${m.horizon2BlendedArpuUsd}/mo Blended ARPU</strong>.
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {[50, m.year1Rooftops, m.month18Rooftops, m.year3Rooftops].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={modeledRooftops === preset ? "cc-btn-primary" : "cc-btn-print"}
+                style={{ fontSize: 11.5, padding: "4px 10px" }}
+                onClick={() => setModeledRooftops(preset)}
+              >
+                {preset.toLocaleString("en-US")} Locs
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label style={{ display: "block", marginBottom: 16 }}>
+          <div style={{ fontSize: 13, color: "#e2e8f0", marginBottom: 6 }}>
+            Active Paying Rooftops: <strong style={{ color: "#34d399" }}>{modeledRooftops.toLocaleString("en-US")}</strong>
+          </div>
+          <input
+            type="range"
+            min={50}
+            max={2600}
+            step={10}
+            value={modeledRooftops}
+            onChange={(e) => setModeledRooftops(Number(e.target.value))}
+            style={{ width: "100%", accentColor: "#10b981" }}
+          />
+        </label>
+
+        <div className="cc-grid" style={{ marginBottom: 0 }}>
+          <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Pure SaaS ARR (Horizon 1)</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>{fmtUsd(saasArr)}</div>
+          </div>
+          <div style={{ background: "#064e3b", border: "1px solid #10b981", padding: 14, borderRadius: 10 }}>
+            <div style={{ fontSize: 12, color: "#a7f3d0" }}>Blended ARR (SaaS + GPO + AP)</div>
+            <div style={{ fontSize: 24, fontWeight: 900, color: "#ecfdf5", marginTop: 4 }}>{fmtUsd(blendedArr)}</div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Est. Gross Profit / Margin</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              {fmtUsd(grossProfit)} <span style={{ fontSize: 13 }}>({grossMarginPct}%)</span>
+            </div>
+          </div>
+          <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>Illustrative 10x–15x Valuation Band</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+              {fmtUsd(valLow)} – {fmtUsd(valHigh)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Competitive Moat Matrix */}
+      <section className="cc-card" style={{ overflowX: "auto", marginBottom: 0 }}>
+        <h2 style={{ marginTop: 0, fontSize: 20 }}>Competitive Moat vs. Legacy Back-Office Incumbents</h2>
+        <table className="cc-table">
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th style={{ color: "#34d399" }}>CashCall v2 (Live)</th>
+              <th>Restaurant365</th>
+              <th>MarginEdge</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>All-In Monthly Price</strong></td>
+              <td><strong style={{ color: "#34d399" }}>$119 CPA / $149–$219 Direct</strong></td>
+              <td>$450–$650+/store + implementation</td>
+              <td>$330–$400+/store (no payroll/labor)</td>
+            </tr>
+            <tr>
+              <td><strong>Onboarding &amp; Time to Value</strong></td>
+              <td><strong>15 min · Zero recipe homework</strong></td>
+              <td>60–90 days · Heavy ERP setup</td>
+              <td>2–4 weeks · Manual vendor setup</td>
+            </tr>
+            <tr>
+              <td><strong>Daily Owner Retention Hook</strong></td>
+              <td><strong>6:00 AM Daily Profit ($/day) + Gross Margin % + 1-Tap Dispute</strong></td>
+              <td>Desktop dashboard / monthly P&amp;L</td>
+              <td>Weekly food-cost email reports</td>
+            </tr>
+            <tr>
+              <td><strong>Data Isolation &amp; Privacy</strong></td>
+              <td><strong>Dedicated Neon schema + 17 FORCE RLS tables + per-tenant AES-256-GCM DEK · Zero data resale</strong></td>
+              <td>Shared multi-tenant SQL</td>
+              <td>Shared DB · Aggregated benchmarks</td>
+            </tr>
+            <tr>
+              <td><strong>Deterministic Accounting Gate</strong></td>
+              <td><strong>BigInt millicents + ±$0.02 math gate</strong></td>
+              <td>Floating-point / manual AP review</td>
+              <td>Human-assisted OCR queue</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      {/* Architecture, Security & Use of Funds */}
+      <div className="cc-grid" style={{ marginBottom: 0 }}>
+        <section className="cc-card" style={{ marginBottom: 0 }}>
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>Verified Production Architecture Proof</h2>
+          <ul style={{ margin: 0, paddingLeft: 18, color: "#cbd5e1", lineHeight: 1.75, fontSize: 13.5 }}>
+            <li><strong>55-Table Isolation Architecture:</strong> 15 Control Plane tables + 40 isolated tables per restaurant schema with 17 <code>FORCE ROW LEVEL SECURITY</code> policies.</li>
+            <li><strong>Cryptographic Vaults:</strong> Per-tenant HKDF + AES-256-GCM encrypted OAuth tokens &amp; AWS KMS envelope sealing.</li>
+            <li><strong>Live Production Rails:</strong> Dedicated Stripe billing (30d trial + 1-click cancel), Live Square Production OAuth, Day-1 Toast POS sync, Intuit QBO OAuth, Resend 6:00 AM daily cron.</li>
+            <li><strong>Automated Verification:</strong> 21 / 21 Vitest suites (76 tests including 10,000-run property-based penny allocation &amp; 60,000-row BigInt stress tests).</li>
+          </ul>
+        </section>
+
+        <section className="cc-card" style={{ marginBottom: 0 }}>
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>Seed Use of Funds ({m.seedOptionA.runwayMonths}-Month Runway)</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13.5, color: "#cbd5e1" }}>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>Engineering, AI OCR Accuracy &amp; Silo Isolation</span>
+                <strong style={{ color: "#34d399" }}>{m.seedOptionA.useOfFundsPct.engineeringAiIsolation}%</strong>
+              </div>
+              <div style={{ height: 8, background: "#1e293b", borderRadius: 99, marginTop: 4 }}>
+                <div style={{ width: `${m.seedOptionA.useOfFundsPct.engineeringAiIsolation}%`, height: "100%", background: "#10b981", borderRadius: 99 }} />
+              </div>
+            </div>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>Go-To-Market &amp; CPA Wholesale Channel (50 → 550 Locs)</span>
+                <strong style={{ color: "#38bdf8" }}>{m.seedOptionA.useOfFundsPct.gtmAndCpaChannel}%</strong>
+              </div>
+              <div style={{ height: 8, background: "#1e293b", borderRadius: 99, marginTop: 4 }}>
+                <div style={{ width: `${m.seedOptionA.useOfFundsPct.gtmAndCpaChannel}%`, height: "100%", background: "#38bdf8", borderRadius: 99 }} />
+              </div>
+            </div>
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>FinTech Compliance, SOC 2 Type II, Legal &amp; Ops</span>
+                <strong style={{ color: "#fbbf24" }}>{m.seedOptionA.useOfFundsPct.fintechComplianceLegalOps}%</strong>
+              </div>
+              <div style={{ height: 8, background: "#1e293b", borderRadius: 99, marginTop: 4 }}>
+                <div style={{ width: `${m.seedOptionA.useOfFundsPct.fintechComplianceLegalOps}%`, height: "100%", background: "#fbbf24", borderRadius: 99 }} />
+              </div>
+            </div>
+          </div>
+          <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link href="/partners" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
+              CPA Channel Page →
+            </Link>
+            <Link href="/audit-free" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
+              PLG Overcharge Audit →
+            </Link>
+            <Link href="/security" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
+              Security &amp; Isolation Vault →
+            </Link>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

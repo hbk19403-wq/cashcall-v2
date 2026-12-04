@@ -3,7 +3,8 @@ import { clientIp, getControlDb, requireSession, writeAuditEvent } from "../../.
 import { buildRateLimitDeniedResponse, checkRateLimit } from "../../../../lib/rate-limit";
 import {
   computeTenantDailyDigest,
-  sendDailyBriefEmailViaResend
+  sendDailyBriefEmailViaResend,
+  sendDailyBriefViaTwilio
 } from "../../../../lib/daily-brief-dispatcher";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   });
   if (!rl.allowed) return buildRateLimitDeniedResponse(rl);
 
+  const reqBody = (await req.json().catch(() => ({}))) as { phoneE164?: string };
   const sql = getControlDb();
   const digest = await computeTenantDailyDigest({
     sql,
@@ -41,6 +43,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     html: digest.htmlEmail,
     text: digest.plainText
   });
+  const twilioDelivery = reqBody.phoneE164
+    ? await sendDailyBriefViaTwilio({ toE164: reqBody.phoneE164, bodyText: digest.plainText })
+    : null;
 
   if (sql && delivery.sent) {
     const monthStart = new Date().toISOString().slice(0, 7) + "-01";
@@ -75,14 +80,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   return NextResponse.json(
     {
-      ok: delivery.sent,
+      ok: delivery.sent || Boolean(twilioDelivery?.sent),
       sentTo: session.email,
       providerId: delivery.providerId ?? null,
+      twilio: twilioDelivery,
       reason: delivery.reason ?? null,
       restaurantName: digest.restaurantName,
       businessDate: digest.businessDate,
       metrics: digest.summary.formatted
     },
-    { status: delivery.sent ? 200 : 503 }
+    { status: delivery.sent || twilioDelivery?.sent ? 200 : 503 }
   );
 }

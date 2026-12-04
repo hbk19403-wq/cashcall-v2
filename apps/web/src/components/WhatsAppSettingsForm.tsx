@@ -72,16 +72,22 @@ export function WhatsAppSettingsForm() {
     setSendingTest(true);
     setTestResult(null);
     try {
-      const res = await fetch("/api/notifications/send-digest", { method: "POST" });
+      const res = await fetch("/api/notifications/send-digest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phoneE164: phone })
+      });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         sentTo?: string;
+        twilio?: { sent?: boolean; channel?: string } | null;
         reason?: string;
       };
       if (res.ok && data.ok) {
-        setTestResult(`✓ Live 6:00 AM Daily Profit Brief emailed to ${data.sentTo ?? "your inbox"} via Resend!`);
+        const waNote = data.twilio?.sent ? ` + ${data.twilio.channel} sent to ${phone}` : "";
+        setTestResult(`✓ Live 6:00 AM Daily Profit Brief emailed to ${data.sentTo ?? "your inbox"} via Resend${waNote}!`);
       } else {
-        setTestResult(`Could not dispatch email right now (${data.reason ?? res.status}).`);
+        setTestResult(`Could not dispatch brief right now (${data.reason ?? res.status}).`);
       }
     } finally {
       setSendingTest(false);

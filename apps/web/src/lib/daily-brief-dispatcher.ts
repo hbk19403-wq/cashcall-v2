@@ -1,3 +1,4 @@
+import { URLSearchParams } from "node:url";
 import { parseDollarsToMillicents } from "@cashcall/domain-money";
 import { computeDailyProfitDigestSummary, type DailyProfitDigestSummary } from "@cashcall/integrations";
 import type { Sql } from "./server-auth";
@@ -207,5 +208,71 @@ export async function sendDailyBriefEmailViaResend(params: {
     return { sent: true, providerId: json.id };
   } catch {
     return { sent: false, reason: "RESEND_NETWORK_ERROR" };
+  }
+}
+
+/**
+ * Dispatches the 6:00 AM Daily Profit Brief via Twilio WhatsApp (preferred) or SMS fallback.
+ * Activates automatically as soon as TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and either
+ * TWILIO_WHATSAPP_FROM or TWILIO_SMS_FROM are configured in Vercel.
+ */
+export async function sendDailyBriefViaTwilio(params: {
+  readonly toE164: string;
+  readonly bodyText: string;
+}): Promise<{ sent: boolean; channel?: "WHATSAPP" | "SMS" | undefined; sid?: string | undefined; reason?: string | undefined }> {
+  const accountSid = process.env["TWILIO_ACCOUNT_SID"];
+  const authToken = process.env["TWILIO_AUTH_TOKEN"];
+  const waFrom = process.env["TWILIO_WHATSAPP_FROM"];
+  const smsFrom = process.env["TWILIO_SMS_FROM"] || process.env["TWILIO_FROM_NUMBER"];
+
+  if (!accountSid || !authToken) {
+    return { sent: false, reason: "TWILIO_CREDENTIALS_MISSING" };
+  }
+  const cleanTo = params.toE164.trim();
+  if (!/^\+\d{8,15}$/.test(cleanTo)) {
+    return { sent: false, reason: "INVALID_E164_PHONE" };
+  }
+
+  const useWhatsapp = Boolean(waFrom);
+  const fromVal = useWhatsapp
+    ? waFrom!.startsWith("whatsapp:")
+      ? waFrom!
+      : `whatsapp:${waFrom!}`
+    : smsFrom;
+  if (!fromVal) {
+    return { sent: false, reason: "TWILIO_FROM_NUMBER_MISSING" };
+  }
+
+  const toVal = useWhatsapp ? `whatsapp:${cleanTo}` : cleanTo;
+  const basic = Buffer.from(`${accountSid}:${authToken}`, "utf8").toString("base64");
+  const form = new URLSearchParams({
+    From: fromVal,
+    To: toVal,
+    Body: params.bodyText
+  });
+
+  try {
+    const res = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${basic}`,
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: form.toString()
+      }
+    );
+    if (!res.ok) {
+      return { sent: false, reason: `TWILIO_HTTP_${res.status}` };
+    }
+    const json = (await res.json().catch(() => ({}))) as { sid?: string };
+    return {
+      sent: true,
+      channel: useWhatsapp ? "WHATSAPP" : "SMS",
+      sid: json.sid
+    };
+  } catch {
+    return { sent: false, reason: "TWILIO_NETWORK_ERROR" };
   }
 }
