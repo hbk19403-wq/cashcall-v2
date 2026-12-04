@@ -49,8 +49,7 @@ async function notifySuperAdminNewAuditLead(params: {
   if (!apiKey) return;
   const adminTo =
     process.env["ADMIN_NOTIFICATION_EMAIL"] ||
-    (process.env["SUPER_ADMIN_EMAILS"] || "").split(",")[0]?.trim() ||
-    "hbk19403@gmail.com";
+    "founder@cashcall.io";
   const from = process.env["RESEND_FROM_EMAIL"] || "CashCall Growth <onboarding@cashcall.io>";
   const adminUrl = `${params.origin}/admin?tab=invites`;
 

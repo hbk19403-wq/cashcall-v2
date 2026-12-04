@@ -43,6 +43,7 @@ async function sendAuditFollowUpInviteEmail(params: {
       body: JSON.stringify({
         from,
         to: [params.to],
+        reply_to: "founder@cashcall.io",
         subject: `Your CashCall ${params.trialDays}-Day Trial Invite (${params.recoverableAnnualFormatted}/yr Audit) — ${params.restaurantName}`,
         html: `
           <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">

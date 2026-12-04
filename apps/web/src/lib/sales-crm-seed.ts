@@ -65,8 +65,10 @@ function buildCpaAccount(input: {
       "",
       `Open to testing a free 30-day pilot on 1–2 client locations this month?`,
       "",
-      `Best,`,
-      `CashCall Founding Team · https://cashcall.io/partners`
+      `Best regards,`,
+      `Syam Ameya`,
+      `Founder & CEO | CashCall`,
+      `founder@cashcall.io · https://cashcall.io/partners`
     ].join("\n"),
     dmBody: `Hi ${input.greetingName} — fellow 35+ unit restaurant operator (GA/TX/NJ/PA/FL). Big fan of ${input.companyName}'s hospitality focus. We built CashCall for automated Sysco/US Foods/Depot invoice capture, overcharge alerts & ±$0.02 QBO sync at $119/loc/mo CPA wholesale (isolated DB per client): https://cashcall.io/partners — open to a free 30-day pilot on 1–2 client stores?`
   };
@@ -110,8 +112,10 @@ function buildGroupAccount(input: {
       "",
       `No sales call needed: click through the 30-second interactive sandbox at https://cashcall.io/sandbox, or drop 1–10 recent invoices into https://cashcall.io/audit-free for an instant quantified overcharge report.`,
       "",
-      `Best,`,
-      `CashCall Founding Team · https://cashcall.io/audit-free`
+      `Best regards,`,
+      `Syam Ameya`,
+      `Founder & CEO | CashCall`,
+      `founder@cashcall.io · https://cashcall.io/audit-free`
     ].join("\n"),
     dmBody: `Hi ${input.greetingName} — fellow 35+ unit operator across GA/TX/NJ/PA/FL. Big respect for ${input.companyName} (${input.conceptsSummary})! We built CashCall to spot silent vendor price creep + text a 6:00 AM daily profit ($/day) & gross margin brief. 30-sec no-login sandbox: https://cashcall.io/sandbox — or drop a recent invoice for a free overcharge check: https://cashcall.io/audit-free`
   };

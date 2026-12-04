@@ -196,6 +196,7 @@ export async function sendDailyBriefEmailViaResend(params: {
       body: JSON.stringify({
         from,
         to: [params.to],
+        reply_to: "support@cashcall.io",
         subject: params.subject,
         html: params.html,
         text: params.text

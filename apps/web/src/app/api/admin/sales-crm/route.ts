@@ -128,11 +128,21 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       updated_at: string;
     }>;
 
-    // Enrich any previously seeded rows with verified public contacts dynamically without touching stage/notes
+    // Enrich any previously seeded rows with verified public contacts & polished founder@cashcall.io signature
     const accounts = rawAccounts.map((a) => {
       const contact = VERIFIED_PUBLIC_CONTACTS[a.id];
+      const polishedBody = a.email_body
+        .replace(
+          "Best,\nCashCall Founding Team · https://cashcall.io/partners",
+          "Best regards,\nSyam Ameya\nFounder & CEO | CashCall\nfounder@cashcall.io · https://cashcall.io/partners"
+        )
+        .replace(
+          "Best,\nCashCall Founding Team · https://cashcall.io/audit-free",
+          "Best regards,\nSyam Ameya\nFounder & CEO | CashCall\nfounder@cashcall.io · https://cashcall.io/audit-free"
+        );
       return {
         ...a,
+        email_body: polishedBody,
         public_email: a.public_email ?? contact?.publicEmail ?? null,
         contact_page_url: a.contact_page_url ?? contact?.contactPageUrl ?? a.website_url
       };

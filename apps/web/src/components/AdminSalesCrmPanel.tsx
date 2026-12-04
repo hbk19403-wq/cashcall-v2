@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { buildOutlookComposeUrl } from "../lib/email-brand-templates";
+import { OutlookTemplateStudio } from "./OutlookTemplateStudio";
 
 type CrmStage =
   | "NOT_STARTED"
@@ -295,6 +297,9 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
         </div>
       )}
 
+      {/* Branded Microsoft 365 Outlook Signature & Template Studio */}
+      <OutlookTemplateStudio onNotice={onNotice} />
+
       {/* Filter & Action Toolbar */}
       <div className="cc-card" style={{ marginBottom: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
@@ -427,7 +432,7 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
           </label>
           <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#34d399", cursor: "pointer" }}>
             <input type="checkbox" checked={directEmailOnly} onChange={(e) => setDirectEmailOnly(e.target.checked)} />
-            1-Click Gmail Ready (11)
+            1-Click Outlook Ready (11)
           </label>
         </div>
       </div>
@@ -495,15 +500,30 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
                       <td>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                           {a.public_email && (
-                            <a
-                              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a.public_email)}&su=${encodeURIComponent(a.email_subject)}&body=${encodeURIComponent(a.email_body)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="cc-btn-primary"
-                              style={{ fontSize: 11, padding: "4px 8px", textDecoration: "none" }}
-                            >
-                              Compose in Gmail ↗
-                            </a>
+                            <>
+                              <a
+                                href={buildOutlookComposeUrl({
+                                  to: a.public_email,
+                                  subject: a.email_subject,
+                                  body: a.email_body
+                                })}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="cc-btn-primary"
+                                style={{ fontSize: 11, padding: "4px 8px", textDecoration: "none" }}
+                              >
+                                Outlook (founder@) ↗
+                              </a>
+                              <a
+                                href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a.public_email)}&su=${encodeURIComponent(a.email_subject)}&body=${encodeURIComponent(a.email_body)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="cc-btn-print"
+                                style={{ fontSize: 11, padding: "4px 8px", textDecoration: "none" }}
+                              >
+                                Gmail ↗
+                              </a>
+                            </>
                           )}
                           <button
                             type="button"

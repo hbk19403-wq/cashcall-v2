@@ -68,6 +68,7 @@ async function sendBrandedInviteEmail(params: {
       body: JSON.stringify({
         from,
         to: [params.to],
+        reply_to: "support@cashcall.io",
         subject: `Your CashCall ${params.trialDays}-Day Full Trial Invite — ${params.restaurantName}`,
         html
       })
