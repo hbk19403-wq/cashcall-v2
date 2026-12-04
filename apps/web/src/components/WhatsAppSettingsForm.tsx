@@ -25,6 +25,8 @@ export function WhatsAppSettingsForm() {
   const [time, setTime] = useState("06:00");
   const [thresholdBps, setThresholdBps] = useState(300);
   const [savedMsg, setSavedMsg] = useState("");
+  const [sendingTest, setSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
   const [preview, setPreview] = useState<DigestPreviewPayload | null>(null);
 
   useEffect(() => {
@@ -63,6 +65,26 @@ export function WhatsAppSettingsForm() {
       setSavedMsg(`Saved: Daily WhatsApp, SMS & Email Profit Digest at ${time} local time to ${phone} (> ${(thresholdBps / 100).toFixed(1)}% alert threshold).`);
     } else {
       setSavedMsg("Validation failed: ensure phone is valid E.164 (e.g. +14045550199).");
+    }
+  }
+
+  async function sendLiveTestBrief() {
+    setSendingTest(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/notifications/send-digest", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        sentTo?: string;
+        reason?: string;
+      };
+      if (res.ok && data.ok) {
+        setTestResult(`✓ Live 6:00 AM Daily Profit Brief emailed to ${data.sentTo ?? "your inbox"} via Resend!`);
+      } else {
+        setTestResult(`Could not dispatch email right now (${data.reason ?? res.status}).`);
+      }
+    } finally {
+      setSendingTest(false);
     }
   }
 
@@ -109,8 +131,24 @@ export function WhatsAppSettingsForm() {
                 {time} AM Daily Digest — {preview.restaurantName}
               </h2>
             </div>
-            <span style={{ fontSize: 12, color: "#94a3b8" }}>Business Date: {preview.businessDate}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, color: "#94a3b8" }}>Business Date: {preview.businessDate}</span>
+              <button
+                type="button"
+                className="cc-btn-primary"
+                disabled={sendingTest}
+                onClick={() => void sendLiveTestBrief()}
+                style={{ fontSize: 12, padding: "6px 12px" }}
+              >
+                {sendingTest ? "Sending Email..." : "Send Live 6:00 AM Brief to My Email Now →"}
+              </button>
+            </div>
           </div>
+          {testResult && (
+            <div style={{ marginBottom: 12, padding: "8px 12px", borderRadius: 8, background: "#064e3b", color: "#ecfdf5", fontSize: 12.5 }}>
+              {testResult}
+            </div>
+          )}
 
           <div className="cc-grid" style={{ marginBottom: 14 }}>
             <div style={{ background: "#064e3b", border: "1px solid #10b981", borderRadius: 10, padding: 14 }}>

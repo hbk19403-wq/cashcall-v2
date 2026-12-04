@@ -4,6 +4,12 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build:web",
   "outputDirectory": "apps/web/.next",
+  "crons": [
+    {
+      "path": "/api/cron/daily-profit-brief",
+      "schedule": "0 11 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
