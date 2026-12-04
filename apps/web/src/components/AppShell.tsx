@@ -47,7 +47,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link className="cc-nav-link" href="/admin">Platform Command Home</Link>
             <Link className="cc-nav-link" href="/admin?tab=subscriptions">Subscribed Clients</Link>
             <Link className="cc-nav-link" href="/admin?tab=finance">Payments, AR &amp; AP</Link>
-            <Link className="cc-nav-link" href="/admin?tab=invites">Trial Approvals &amp; Invites</Link>
+            <Link className="cc-nav-link" href="/admin?tab=invites">Trial &amp; Audit Leads</Link>
+            <Link className="cc-nav-link" href="/admin?tab=crm">Sales CRM (40 Targets)</Link>
             <Link className="cc-nav-link" href="/admin?tab=telemetry">Usage &amp; OCR Telemetry</Link>
             <Link className="cc-nav-link" href="/admin?tab=users">Users &amp; Security</Link>
             <Link className="cc-nav-link" href="/admin?tab=health">System Health &amp; Audits</Link>

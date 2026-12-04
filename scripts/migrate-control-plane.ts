@@ -184,6 +184,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0004_plg_audit_leads.sql"
   );
+  const salesCrmSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0005_admin_sales_crm.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -195,7 +199,7 @@ async function main(): Promise<void> {
 
   const sql = neon(dbUrl);
 
-  // 1. Apply 15-table Control Plane schema + 0002 Trial + 0003 Stripe + 0004 PLG Audit migrations to `public`
+  // 1. Apply 15-table Control Plane schema + 0002 Trial + 0003 Stripe + 0004 PLG Audit + 0005 Sales CRM migrations to `public`
   const controlStatements = splitPostgresStatements(fs.readFileSync(controlSqlPath, "utf8"));
   for (const stmt of controlStatements) {
     await sql.query(stmt);
@@ -215,6 +219,12 @@ async function main(): Promise<void> {
   if (fs.existsSync(plgAuditSqlPath)) {
     const plgStatements = splitPostgresStatements(fs.readFileSync(plgAuditSqlPath, "utf8"));
     for (const stmt of plgStatements) {
+      await sql.query(stmt);
+    }
+  }
+  if (fs.existsSync(salesCrmSqlPath)) {
+    const crmStatements = splitPostgresStatements(fs.readFileSync(salesCrmSqlPath, "utf8"));
+    for (const stmt of crmStatements) {
       await sql.query(stmt);
     }
   }

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminSalesCrmPanel } from "./AdminSalesCrmPanel";
 
-type AdminTab = "overview" | "subscriptions" | "finance" | "telemetry" | "invites" | "users" | "health";
+type AdminTab = "overview" | "subscriptions" | "finance" | "telemetry" | "invites" | "crm" | "users" | "health";
 
 interface OverviewData {
   readonly admin: { email: string; uid: string };
@@ -201,6 +202,7 @@ export function SuperAdminConsole({
     t === "finance" ||
     t === "telemetry" ||
     t === "invites" ||
+    t === "crm" ||
     t === "users" ||
     t === "health"
       ? t
@@ -448,17 +450,18 @@ export function SuperAdminConsole({
         </div>
       )}
 
-      {/* 7 Super-Admin Operational Modules */}
+      {/* 8 Super-Admin Operational Modules */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
         {(
           [
             ["overview", "1. Executive Overview"],
             ["subscriptions", "2. Subscribed Clients"],
             ["finance", "3. Payments, AR & AP"],
-            ["invites", "4. Trial Approvals & Invites"],
-            ["telemetry", "5. Usage & OCR Telemetry"],
-            ["users", "6. Users & Orgs"],
-            ["health", "7. System Health & Audits"]
+            ["invites", "4. Trial & Audit Leads"],
+            ["crm", "5. Sales CRM (40 Targets)"],
+            ["telemetry", "6. Usage & OCR Telemetry"],
+            ["users", "7. Users & Orgs"],
+            ["health", "8. System Health & Audits"]
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1342,7 +1345,10 @@ export function SuperAdminConsole({
         </>
       )}
 
-      {/* MODULE 5: USER, ORG & SEAT DIRECTORY */}
+      {/* MODULE 5: FOUNDING-SALES CRM (40 VERIFIED TARGETS) */}
+      {tab === "crm" && <AdminSalesCrmPanel onNotice={(msg) => setNotice(msg)} />}
+
+      {/* MODULE 6: USER, ORG & SEAT DIRECTORY */}
       {tab === "users" && (
         <div className="cc-card">
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>

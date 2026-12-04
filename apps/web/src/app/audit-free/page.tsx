@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { PlgAuditCalculator } from "../../components/PlgAuditCalculator";
 
 export const metadata: Metadata = {
-  title: "Free Restaurant Vendor Overcharge Audit | CashCall",
+  title: "Free Restaurant Vendor Overcharge Audit",
   description:
     "Upload up to 10 recent Sysco, US Foods, PFG, Restaurant Depot, or specialty purveyor invoices for an instant quantified report of silent price creep, avoidable surcharges, and Day-1 GPO rebates."
 };
