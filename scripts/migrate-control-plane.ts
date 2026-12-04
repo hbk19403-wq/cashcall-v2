@@ -192,6 +192,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0006_tenant_integrations.sql"
   );
+  const crmContactsSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0007_sales_crm_contacts.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -203,7 +207,7 @@ async function main(): Promise<void> {
 
   const sql = neon(dbUrl);
 
-  // 1. Apply 15-table Control Plane schema + 0002–0006 migrations to `public`
+  // 1. Apply 15-table Control Plane schema + 0002–0007 migrations to `public`
   const controlStatements = splitPostgresStatements(fs.readFileSync(controlSqlPath, "utf8"));
   for (const stmt of controlStatements) {
     await sql.query(stmt);
@@ -235,6 +239,12 @@ async function main(): Promise<void> {
   if (fs.existsSync(integrationsSqlPath)) {
     const intStatements = splitPostgresStatements(fs.readFileSync(integrationsSqlPath, "utf8"));
     for (const stmt of intStatements) {
+      await sql.query(stmt);
+    }
+  }
+  if (fs.existsSync(crmContactsSqlPath)) {
+    const ccStatements = splitPostgresStatements(fs.readFileSync(crmContactsSqlPath, "utf8"));
+    for (const stmt of ccStatements) {
       await sql.query(stmt);
     }
   }

@@ -27,6 +27,8 @@ interface CrmAccount {
   readonly email_subject: string;
   readonly email_body: string;
   readonly dm_body: string;
+  readonly public_email: string | null;
+  readonly contact_page_url: string | null;
   readonly stage: CrmStage;
   readonly last_touched_at: string | null;
   readonly next_followup_at: string | null;
@@ -136,6 +138,7 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
   const [stateFilter, setStateFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
   const [dueOnly, setDueOnly] = useState(false);
+  const [directEmailOnly, setDirectEmailOnly] = useState(false);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
@@ -177,6 +180,7 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
       if (batchFilter !== "ALL" && a.batch !== batchFilter) return false;
       if (stateFilter !== "ALL" && a.state_code !== stateFilter) return false;
       if (stageFilter !== "ALL" && a.stage !== stageFilter) return false;
+      if (directEmailOnly && !a.public_email) return false;
       if (dueOnly) {
         const due =
           Boolean(a.next_followup_at) &&
@@ -193,7 +197,7 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
         a.geography.toLowerCase().includes(q)
       );
     });
-  }, [accounts, batchFilter, stateFilter, stageFilter, dueOnly, search]);
+  }, [accounts, batchFilter, stateFilter, stageFilter, dueOnly, directEmailOnly, search]);
 
   const updateAccount = async (id: string, companyName: string, patch: { stage?: CrmStage; notes?: string }) => {
     const res = await fetch("/api/admin/sales-crm", {
@@ -421,6 +425,10 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
             <input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} />
             Follow-ups due only
           </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#34d399", cursor: "pointer" }}>
+            <input type="checkbox" checked={directEmailOnly} onChange={(e) => setDirectEmailOnly(e.target.checked)} />
+            1-Click Gmail Ready (11)
+          </label>
         </div>
       </div>
 
@@ -456,13 +464,16 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
                         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                           <strong>{a.company_name}</strong>
                           <a
-                            href={a.website_url}
+                            href={a.contact_page_url ?? a.website_url}
                             target="_blank"
                             rel="noreferrer"
                             style={{ fontSize: 11.5, color: "#38bdf8", textDecoration: "none" }}
                           >
-                            ↗ Site
+                            ↗ Contact
                           </a>
+                          {a.public_email && (
+                            <code style={{ fontSize: 11, color: "#34d399" }}>{a.public_email}</code>
+                          )}
                         </div>
                         <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 2 }}>{a.decision_maker}</div>
                         <div style={{ fontSize: 11.5, color: "#94a3b8" }}>{a.concepts_summary}</div>
@@ -483,9 +494,20 @@ export function AdminSalesCrmPanel({ onNotice }: { onNotice: (msg: string) => vo
                       </td>
                       <td>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                          {a.public_email && (
+                            <a
+                              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(a.public_email)}&su=${encodeURIComponent(a.email_subject)}&body=${encodeURIComponent(a.email_body)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="cc-btn-primary"
+                              style={{ fontSize: 11, padding: "4px 8px", textDecoration: "none" }}
+                            >
+                              Compose in Gmail ↗
+                            </a>
+                          )}
                           <button
                             type="button"
-                            className="cc-btn-primary"
+                            className={a.public_email ? "cc-btn-print" : "cc-btn-primary"}
                             style={{ fontSize: 11, padding: "4px 8px" }}
                             onClick={() =>
                               copyText(`Subject: ${a.email_subject}\n\n${a.email_body}`, `Email for ${a.company_name}`)

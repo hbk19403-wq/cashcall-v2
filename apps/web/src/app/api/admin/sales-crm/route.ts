@@ -2,7 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireSuperAdminApi } from "../../../../lib/admin-guard";
 import { newId, writeAuditEvent } from "../../../../lib/server-auth";
-import { SALES_CRM_SEED_ACCOUNTS, type SalesCrmStage } from "../../../../lib/sales-crm-seed";
+import {
+  SALES_CRM_SEED_ACCOUNTS,
+  VERIFIED_PUBLIC_CONTACTS,
+  type SalesCrmStage
+} from "../../../../lib/sales-crm-seed";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,27 +64,29 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     }>;
     if ((countRows[0]?.cnt ?? 0) < SALES_CRM_SEED_ACCOUNTS.length) {
       for (const a of SALES_CRM_SEED_ACCOUNTS) {
+        const contact = VERIFIED_PUBLIC_CONTACTS[a.id];
         await sql`
           INSERT INTO admin_sales_crm_accounts (
             id, batch, segment, company_name, website_url, geography, state_code,
             decision_maker, concepts_summary, est_rooftops, target_url,
-            email_subject, email_body, dm_body, stage
+            email_subject, email_body, dm_body, public_email, contact_page_url, stage
           ) VALUES (
             ${a.id}, ${a.batch}, ${a.segment}, ${a.companyName}, ${a.websiteUrl},
             ${a.geography}, ${a.stateCode}, ${a.decisionMaker}, ${a.conceptsSummary},
             ${a.estRooftops}, ${a.targetUrl}, ${a.emailSubject}, ${a.emailBody},
-            ${a.dmBody}, 'NOT_STARTED'
+            ${a.dmBody}, ${contact?.publicEmail ?? null}, ${contact?.contactPageUrl ?? a.websiteUrl},
+            'NOT_STARTED'
           )
           ON CONFLICT (id) DO NOTHING
         `;
       }
     }
 
-    const accounts = (await sql`
+    const rawAccounts = (await sql`
       SELECT
         id, batch, segment, company_name, website_url, geography, state_code,
         decision_maker, concepts_summary, est_rooftops, target_url,
-        email_subject, email_body, dm_body, stage,
+        email_subject, email_body, dm_body, public_email, contact_page_url, stage,
         last_touched_at, next_followup_at, notes, created_at, updated_at
       FROM admin_sales_crm_accounts
       ORDER BY
@@ -112,6 +118,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       email_subject: string;
       email_body: string;
       dm_body: string;
+      public_email: string | null;
+      contact_page_url: string | null;
       stage: SalesCrmStage;
       last_touched_at: string | null;
       next_followup_at: string | null;
@@ -119,6 +127,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       created_at: string;
       updated_at: string;
     }>;
+
+    // Enrich any previously seeded rows with verified public contacts dynamically without touching stage/notes
+    const accounts = rawAccounts.map((a) => {
+      const contact = VERIFIED_PUBLIC_CONTACTS[a.id];
+      return {
+        ...a,
+        public_email: a.public_email ?? contact?.publicEmail ?? null,
+        contact_page_url: a.contact_page_url ?? contact?.contactPageUrl ?? a.website_url
+      };
+    });
 
     const nowMs = Date.now();
     const summary = {

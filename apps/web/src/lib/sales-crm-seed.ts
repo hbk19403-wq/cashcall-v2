@@ -670,3 +670,33 @@ export const SALES_CRM_SEED_ACCOUNTS: readonly SalesCrmSeedAccount[] = [
     localHook: "Fellow 35+ unit Indian restaurant operator — huge congratulations on the Michelin star at Indienne and your expansion across Chicago and NYC."
   })
 ];
+
+/**
+ * Verified publicly listed business contact emails & contact-form URLs for Top 20 targets.
+ * Zero guessed or invented personal addresses.
+ */
+export const VERIFIED_PUBLIC_CONTACTS: Record<
+  string,
+  { readonly publicEmail?: string; readonly contactPageUrl: string }
+> = {
+  crm_cpa_01_patrick: { contactPageUrl: "https://patrickaccounting.com/" },
+  crm_cpa_02_overeasy: { contactPageUrl: "https://overeasyoffice.com/" },
+  crm_cpa_03_windham: { publicEmail: "info@windhambrannon.com", contactPageUrl: "https://windhambrannon.com/" },
+  crm_cpa_04_cjgroup: { publicEmail: "contact@thecjgroup.com", contactPageUrl: "https://www.thecjgroup.com/" },
+  crm_cpa_05_shanley: { publicEmail: "info@shanleybusinessadvisors.com", contactPageUrl: "https://www.shanleybusinessadvisors.com/" },
+  crm_cpa_06_thompson: { publicEmail: "info@thompsonflaherty.com", contactPageUrl: "https://thompsonflaherty.com/contact" },
+  crm_cpa_07_harquin: { contactPageUrl: "https://harquinbookkeeping.com/work-with-us" },
+  crm_cpa_08_kingofkings: { contactPageUrl: "https://kingofkingsllc.com/contact-us" },
+  crm_cpa_09_yeschef: { contactPageUrl: "https://yeschefadvisory.com/" },
+  crm_cpa_10_pulse: { publicEmail: "team@pulsebookkeeping.com", contactPageUrl: "https://www.pulsebookkeeping.com/contact" },
+  crm_grp_11_castellucci: { contactPageUrl: "https://chgrestaurants.com/contact" },
+  crm_grp_15_33restaurants: { publicEmail: "info@33restaurants.com", contactPageUrl: "https://33restaurants.com/contact-us" },
+  crm_grp_17_greatrestaurantsnj: { publicEmail: "rob@metrocafenj.com", contactPageUrl: "https://greatrestaurantsnj.com/contact/" },
+  crm_grp_18_highstreet: { contactPageUrl: "https://highsthospitality.com/" },
+  crm_grp_20_tastesprettygood: { contactPageUrl: "https://tastesprettygood.co/contact-us" },
+  crm_sa_22_naanstop: { publicEmail: "info@gonaanstop.com", contactPageUrl: "https://gonaanstop.com" },
+  crm_sa_23_chaipani: { publicEmail: "info@chaipani.com", contactPageUrl: "https://www.chaipani.com/contact" },
+  crm_sa_24_tarka: { contactPageUrl: "https://tarkaindiankitchen.com" },
+  crm_sa_25_tiffin: { publicEmail: "catering@tiffin.com", contactPageUrl: "https://www.tiffin.com" },
+  crm_sa_27_bawarchi: { publicEmail: "franchise@bawarchirestaurants.com", contactPageUrl: "https://www.bawarchirestaurants.com" }
+};
