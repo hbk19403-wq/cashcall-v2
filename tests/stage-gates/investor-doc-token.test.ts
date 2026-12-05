@@ -73,7 +73,7 @@ describe("Gated Investor SRS/SAD PDF token & routing policy", () => {
       "utf8"
     );
     const lower = src.toLowerCase();
-    for (const forbidden of ["seven tablets", "seventablets", "kishore", "khandavalli", "16803 dallas", "addison, tx"]) {
+    for (const forbidden of ["seven tablets", "seventablets", "kishore", "khandavalli", "16803 dallas", "addison, tx", "529 chandler", "villanova"]) {
       expect(lower).not.toContain(forbidden);
     }
     expect(src).not.toMatch(/\b7T\b/);

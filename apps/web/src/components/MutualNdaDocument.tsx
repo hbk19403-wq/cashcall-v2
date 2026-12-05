@@ -392,9 +392,9 @@ export function MutualNdaDocument({ standalone = false }: MutualNdaDocumentProps
                   <br />
                   Attn: Syam Namballa, Founder &amp; CEO
                   <br />
-                  529 Chandler Ln, Villanova, PA 19085
-                  <br />
                   Email: founder@cashcall.io
+                  <br />
+                  Web: https://cashcall.io
                 </td>
                 <td style={{ padding: "12px 14px", border: "1px solid #cbd5e1", verticalAlign: "top", color: "#475569" }}>
                   <div style={noticeFieldRow}>
