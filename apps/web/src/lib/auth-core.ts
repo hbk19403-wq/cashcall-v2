@@ -271,7 +271,7 @@ export function buildOtpAuthUri(email: string, secretBase32: string, issuer = "C
 /** Marketing and legal pages anyone may read. Exact matches only. */
 const PUBLIC_PAGES: readonly string[] = [
   "/", "/login", "/signup", "/setup", "/pricing", "/partners", "/security", "/privacy", "/terms", "/dpa",
-  "/investors", "/audit-free", "/sandbox"
+  "/investors", "/investors/nda", "/audit-free", "/sandbox"
 ];
 
 /** API routes that work without a session. Each one authenticates in its own way or serves no tenant data. */
@@ -299,7 +299,7 @@ const WEBHOOK_API: readonly string[] = [
   "/api/webhooks/inbound-email"
 ];
 
-const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
+const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|CashCall_Mutual_NDA\.pdf|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
 
 export type AccessClass =
   | "public"

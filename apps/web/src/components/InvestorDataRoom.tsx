@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { SINGLE_TRUTH_METRICS } from "@cashcall/pricing-config";
+import { MutualNdaDocument } from "./MutualNdaDocument";
 
 interface InvestorMetricsResponse {
   readonly liveTelemetry: {
@@ -169,6 +170,9 @@ export function InvestorDataRoom() {
           <button type="button" className="cc-btn-primary" onClick={handleSrsCtaClick}>
             {hasSessionDocAccess ? "Download SRS / SAD PDF ↓" : "Request / Download SRS PDF ↓"}
           </button>
+          <a href="#mutual-nda" className="cc-btn-print" style={{ textDecoration: "none" }}>
+            Mutual NDA ↓
+          </a>
           <button type="button" className="cc-btn-print" onClick={() => window.print()}>
             Print Brief
           </button>
@@ -566,9 +570,15 @@ export function InvestorDataRoom() {
             <Link href="/security" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
               Security &amp; Isolation Vault →
             </Link>
+            <Link href="/investors/nda" className="cc-btn-print" style={{ fontSize: 12, textDecoration: "none" }}>
+              Printable Mutual NDA →
+            </Link>
           </div>
         </section>
       </div>
+
+      {/* Full Mutual Confidentiality & Non-Disclosure Agreement (Blank Counterparty Side) */}
+      <MutualNdaDocument />
 
       {/* Confidentiality / NDA Gate Modal for SRS/SAD v1.0-PROD PDF */}
       {gateOpen ? (
@@ -722,8 +732,17 @@ export function InvestorDataRoom() {
                     style={{ marginTop: 3, accentColor: "#10b981" }}
                   />
                   <span>
-                    I acknowledge <strong>CC-ARCH-SRS-001</strong> is confidential intellectual property of CashCall Technologies Inc.
-                    and will use it solely for internal investment, partnership, or security diligence without external redistribution.
+                    I acknowledge <strong>CC-ARCH-SRS-001</strong> is confidential intellectual property of Revolve Informatics LLC (d/b/a Cashcall.io)
+                    and accept the{" "}
+                    <Link
+                      href="/investors/nda"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "#34d399", textDecoration: "underline", fontWeight: 700 }}
+                    >
+                      Mutual Confidentiality &amp; Non-Disclosure Agreement
+                    </Link>{" "}
+                    for internal diligence solely without external redistribution or reverse engineering.
                   </span>
                 </label>
                 {gateError ? (

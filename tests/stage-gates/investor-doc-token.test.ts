@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   SRS_SAD_DOC_ID,
@@ -56,10 +58,26 @@ describe("Gated Investor SRS/SAD PDF token & routing policy", () => {
     expect(verifyInvestorDocToken("short", SRS_SAD_DOC_ID, TEST_SECRET, now)).toBeNull();
   });
 
-  it("routes investor gate endpoints as self-authenticated public API while keeping arbitrary PDFs protected", () => {
+  it("routes investor gate endpoints & blank Mutual NDA as public while keeping confidential PDFs protected", () => {
     expect(classifyPath("/api/investors/srs-access")).toBe("public");
     expect(classifyPath("/api/investors/srs-pdf")).toBe("public");
+    expect(classifyPath("/investors/nda")).toBe("public");
+    expect(classifyPath("/CashCall_Mutual_NDA.pdf")).toBe("public");
     expect(classifyPath("/CashCall_SRS_SAD_v1.0_PROD.pdf")).toBe("protected-page");
     expect(classifyPath("/private-docs/CashCall_SRS_SAD_v1.0_PROD.pdf")).toBe("protected-page");
+  });
+
+  it("ensures MutualNdaDocument contains zero third-party counterparty identifiers", () => {
+    const src = fs.readFileSync(
+      path.join(process.cwd(), "apps/web/src/components/MutualNdaDocument.tsx"),
+      "utf8"
+    );
+    const lower = src.toLowerCase();
+    for (const forbidden of ["seven tablets", "seventablets", "kishore", "khandavalli", "16803 dallas", "addison, tx"]) {
+      expect(lower).not.toContain(forbidden);
+    }
+    expect(src).not.toMatch(/\b7T\b/);
+    expect(src).toContain("REVOLVE INFORMATICS LLC");
+    expect(src).toContain("Counterparty Legal Entity Name");
   });
 });
