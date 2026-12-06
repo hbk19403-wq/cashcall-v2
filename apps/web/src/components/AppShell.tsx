@@ -1,14 +1,23 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton } from "./SignOutButton";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState<boolean>(false);
   const isLanding = pathname === "/";
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isGuestPublic =
+    pathname === "/sandbox" ||
+    pathname === "/audit-free" ||
+    pathname === "/investors" ||
+    pathname.startsWith("/investors/") ||
+    pathname === "/partners" ||
+    pathname === "/pricing" ||
+    pathname === "/security";
 
   if (isLanding) {
     return <div className="cc-landing-root">{children}</div>;
@@ -128,13 +137,104 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
         <main className="cc-main">{children}</main>
       </div>
-      <nav className="cc-mobile-nav" aria-label="Mobile Navigation">
-        <Link href="/dashboard">Home</Link>
-        <Link href="/sandbox">Sandbox</Link>
-        <Link href="/settings/notifications">Alerts</Link>
-        <Link href="/pricing">Pricing</Link>
-        <Link href="/security">Security</Link>
+      {/* 5-Slot Thumb-Zone Mobile Bottom Tab Bar (CC-ARCH-MOB-001) */}
+      <nav className="cc-mobile-nav" aria-label="Mobile Bottom Navigation">
+        <Link
+          href={isGuestPublic ? "/sandbox" : "/dashboard"}
+          className={pathname === "/dashboard" || pathname === "/sandbox" ? "is-active" : ""}
+        >
+          <span className="cc-tab-ico" aria-hidden="true">◉</span>
+          <span>{isGuestPublic ? "Sandbox" : "Today"}</span>
+        </Link>
+        <Link
+          href={isGuestPublic ? "/pricing" : "/dashboard/price-guard"}
+          className={pathname === "/dashboard/price-guard" || pathname === "/pricing" ? "is-active" : ""}
+        >
+          <span className="cc-tab-ico" aria-hidden="true">▤</span>
+          <span>{isGuestPublic ? "Pricing" : "Costs"}</span>
+        </Link>
+        <Link
+          href={isGuestPublic ? "/audit-free" : "/dashboard/invoices"}
+          className={`cc-mobile-scan-slot${pathname === "/dashboard/invoices" || pathname === "/audit-free" ? " is-active" : ""}`}
+          aria-label="Scan vendor invoice"
+        >
+          <span className="cc-mobile-scan-fab" aria-hidden="true">📷</span>
+          <span>Scan</span>
+        </Link>
+        <Link
+          href={isGuestPublic ? "/investors" : "/dashboard/rollup"}
+          className={pathname === "/dashboard/rollup" || pathname.startsWith("/investors") ? "is-active" : ""}
+        >
+          <span className="cc-tab-ico" aria-hidden="true">▅</span>
+          <span>{isGuestPublic ? "Investors" : "Labor"}</span>
+        </Link>
+        <button
+          type="button"
+          className={moreOpen || pathname === "/dashboard/bill-pay" || pathname === "/dashboard/gpo" ? "is-active" : ""}
+          aria-expanded={moreOpen}
+          aria-label="Open FinTech and More menu"
+          onClick={() => setMoreOpen((v) => !v)}
+        >
+          <span className="cc-tab-ico" aria-hidden="true">☰</span>
+          <span>FinTech</span>
+        </button>
       </nav>
+
+      {/* Thumb-Friendly Bottom Sheet Drawer (Bill Pay, GPO, Vault, Settings) */}
+      {moreOpen ? (
+        <div
+          className="cc-mobile-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="FinTech and More Navigation"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div className="cc-mobile-sheet" onClick={(e) => e.stopPropagation()}>
+            <div style={{ width: 38, height: 4, background: "#475569", borderRadius: 99, margin: "0 auto 10px auto" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong style={{ fontSize: 16, color: "#f8fafc" }}>FinTech, Vault &amp; More</strong>
+              <button
+                type="button"
+                aria-label="Close drawer"
+                onClick={() => setMoreOpen(false)}
+                style={{ minWidth: 44, minHeight: 40, borderRadius: 8, background: "#1e293b", border: "1px solid #334155", color: "#f8fafc", fontWeight: 700, cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="cc-mobile-sheet-grid">
+              <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>💳 Bill Pay (ACH)</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>💰 GPO Rebates</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/accounting" onClick={() => setMoreOpen(false)}>📒 QBO / CPA Close</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🔒 ZK Vault</Link>
+              <Link className="cc-mobile-sheet-link" href="/settings/integrations" onClick={() => setMoreOpen(false)}>🔌 POS &amp; Payroll</Link>
+              <Link className="cc-mobile-sheet-link" href="/settings/notifications" onClick={() => setMoreOpen(false)}>📲 6AM Brief</Link>
+              <Link className="cc-mobile-sheet-link" href="/audit-free" onClick={() => setMoreOpen(false)}>🧾 Free Audit</Link>
+              <Link className="cc-mobile-sheet-link" href="/investors" onClick={() => setMoreOpen(false)}>📈 Investors &amp; NDA</Link>
+              <Link className="cc-mobile-sheet-link" href="/partners" onClick={() => setMoreOpen(false)}>🤝 CPA Partners</Link>
+              <Link className="cc-mobile-sheet-link" href="/security" onClick={() => setMoreOpen(false)}>🛡 Security</Link>
+            </div>
+            <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+              <Link
+                href="/login"
+                onClick={() => setMoreOpen(false)}
+                className="cc-btn-print"
+                style={{ flex: 1, textAlign: "center", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/signup"
+                onClick={() => setMoreOpen(false)}
+                className="cc-btn-primary"
+                style={{ flex: 1, textAlign: "center", textDecoration: "none", minHeight: 44, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+              >
+                30-Day Trial →
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

@@ -299,7 +299,7 @@ const WEBHOOK_API: readonly string[] = [
   "/api/webhooks/inbound-email"
 ];
 
-const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|CashCall_Mutual_NDA\.pdf|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
+const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|CashCall_Mutual_NDA\.pdf|\.well-known\/apple-app-site-association|\.well-known\/assetlinks\.json|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;
 
 export type AccessClass =
   | "public"

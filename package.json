@@ -5,7 +5,9 @@
   "description": "CashCall v2 — POS-agnostic Restaurant Financial & AP Command Center with Micro-SaaS Per-Subscriber Isolation",
   "workspaces": [
     "packages/*",
-    "apps/*",
+    "apps/web",
+    "apps/worker",
+    "apps/control-plane",
     "tools/*"
   ],
   "scripts": {

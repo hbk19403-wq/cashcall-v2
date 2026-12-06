@@ -15,7 +15,8 @@ export default [
       "**/.next/**",
       "**/dist/**",
       "**/coverage/**",
-      "infra/**"
+      "infra/**",
+      "apps/mobile/**"
     ]
   },
   js.configs.recommended,

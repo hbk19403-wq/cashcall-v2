@@ -2,6 +2,7 @@ import React from "react";
 import { buildDeterministicSandboxState } from "@cashcall/domain-accounting";
 import { formatBpsPercent, formatMillicentsToUsd } from "@cashcall/domain-money";
 import { PrintReportButton } from "../../components/PrintReportButton";
+import { SandboxInteractiveDemo } from "../../components/SandboxInteractiveDemo";
 
 /**
  * Deterministic Public /sandbox (Resolves AUD-020 through AUD-025).
@@ -13,10 +14,12 @@ export default function SandboxPage() {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-        <h1 style={{ margin: 0 }}>Interactive Restaurant Sandbox (CPA-Verified Math)</h1>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        <h1 style={{ margin: 0, fontSize: "clamp(20px, 3vw, 28px)" }}>Interactive Restaurant Sandbox (CPA-Verified Math)</h1>
         <PrintReportButton label="Print Sandbox P&L" />
       </div>
+
+      <SandboxInteractiveDemo />
 
       <div className="cc-grid">
         <div className="cc-card">
@@ -42,9 +45,9 @@ export default function SandboxPage() {
         </div>
       </div>
 
-      <section className="cc-card" style={{ overflowX: "auto" }}>
+      <section className="cc-card">
         <h2 style={{ marginTop: 0 }}>Daily Flash P&amp;L (Zero Rounding Drift)</h2>
-        <table className="cc-table">
+        <table className="cc-table cc-responsive-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -59,13 +62,13 @@ export default function SandboxPage() {
           <tbody>
             {sb.days.map((d) => (
               <tr key={d.businessDate}>
-                <td>{d.businessDate}</td>
-                <td>{formatMillicentsToUsd(d.trueNetSalesMillicents)}</td>
-                <td>{formatBpsPercent(d.foodCostBps)}</td>
-                <td>{formatBpsPercent(d.laborCostBps)}</td>
-                <td>{formatBpsPercent(d.primeCostBps)}</td>
-                <td>{formatMillicentsToUsd(d.spmhMillicents)}/hr</td>
-                <td>{formatMillicentsToUsd(d.operatingProfitMillicents, { showPlusSign: true })}</td>
+                <td data-label="Date"><strong>{d.businessDate}</strong></td>
+                <td data-label="True Net Sales">{formatMillicentsToUsd(d.trueNetSalesMillicents)}</td>
+                <td data-label="Food %">{formatBpsPercent(d.foodCostBps)}</td>
+                <td data-label="Burdened Labor %">{formatBpsPercent(d.laborCostBps)}</td>
+                <td data-label="Prime Cost %"><strong>{formatBpsPercent(d.primeCostBps)}</strong></td>
+                <td data-label="SPMH">{formatMillicentsToUsd(d.spmhMillicents)}/hr</td>
+                <td data-label="Operating Profit"><strong>{formatMillicentsToUsd(d.operatingProfitMillicents, { showPlusSign: true })}</strong></td>
               </tr>
             ))}
           </tbody>
@@ -76,7 +79,7 @@ export default function SandboxPage() {
         <h2 style={{ marginTop: 0 }}>
           Price Tracker Alerts (Exact Sum: {sb.priceTrackerHeaderTotalFormatted}/wk)
         </h2>
-        <table className="cc-table">
+        <table className="cc-table cc-responsive-table">
           <thead>
             <tr>
               <th>Vendor</th>
@@ -87,9 +90,9 @@ export default function SandboxPage() {
           <tbody>
             {sb.priceAlerts.map((a) => (
               <tr key={a.id}>
-                <td>{a.vendor}</td>
-                <td>{a.item}</td>
-                <td>{a.weeklyImpactFormatted}</td>
+                <td data-label="Vendor"><strong>{a.vendor}</strong></td>
+                <td data-label="Item">{a.item}</td>
+                <td data-label="Weekly Impact" style={{ color: "#fbbf24", fontWeight: 700 }}>{a.weeklyImpactFormatted}</td>
               </tr>
             ))}
           </tbody>

@@ -63,6 +63,9 @@ describe("Gated Investor SRS/SAD PDF token & routing policy", () => {
     expect(classifyPath("/api/investors/srs-pdf")).toBe("public");
     expect(classifyPath("/investors/nda")).toBe("public");
     expect(classifyPath("/CashCall_Mutual_NDA.pdf")).toBe("public");
+    expect(classifyPath("/.well-known/apple-app-site-association")).toBe("public");
+    expect(classifyPath("/.well-known/assetlinks.json")).toBe("public");
+    expect(classifyPath("/.well-known/other.json")).toBe("protected-page");
     expect(classifyPath("/CashCall_SRS_SAD_v1.0_PROD.pdf")).toBe("protected-page");
     expect(classifyPath("/private-docs/CashCall_SRS_SAD_v1.0_PROD.pdf")).toBe("protected-page");
   });
