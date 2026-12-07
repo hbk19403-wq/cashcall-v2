@@ -90,3 +90,10 @@ test("cookies", () => {
   for (const attr of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=28800"]) assert.ok(c.includes(attr), attr);
   assert.ok(!/Domain=/i.test(c)); assert.ok(A.buildClearSessionCookie().includes("Max-Age=0"));
 });
+test("bearer token extraction for native mobile clients", () => {
+  assert.equal(A.readBearerToken("Bearer v1.abc.def"), "v1.abc.def");
+  assert.equal(A.readBearerToken("bearer   v1.abc.def  "), "v1.abc.def");
+  for (const bad of [null, undefined, "", "Bearer", "Bearer ", "Basic abc123", "Bearer a b", "Token v1.abc.def", `Bearer ${"x".repeat(5000)}`]) {
+    assert.equal(A.readBearerToken(bad as any), null, String(bad));
+  }
+});

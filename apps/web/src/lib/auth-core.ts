@@ -188,6 +188,15 @@ export function readCookie(cookieHeader: string | null | undefined, name: string
   return null;
 }
 
+/** Reads an RFC 6750 Bearer session token sent by native mobile clients (stored in Keychain/Keystore). */
+export function readBearerToken(authorizationHeader: string | null | undefined): string | null {
+  if (!authorizationHeader) return null;
+  const trimmed = authorizationHeader.trim();
+  if (trimmed.length < 10 || trimmed.length > 4096) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(trimmed);
+  return match?.[1] ?? null;
+}
+
 // ── TOTP (RFC 6238) ───────────────────────────────────────────────────────────
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

@@ -5,6 +5,7 @@ import {
   classifyPath,
   isEmailAllowlistedForAdmin,
   isSecretUsable,
+  readBearerToken,
   verifySession
 } from "./lib/auth-core";
 
@@ -59,7 +60,9 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
 
   const access = classifyPath(req.nextUrl.pathname);
   const secret = process.env.SESSION_SECRET;
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, secret);
+  const rawToken =
+    req.cookies.get(SESSION_COOKIE)?.value ?? readBearerToken(req.headers.get("authorization"));
+  const session = await verifySession(rawToken, secret);
   const needsAuth =
     access === "protected-api" ||
     access === "protected-page" ||

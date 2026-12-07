@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, buildClearSessionCookie, readCookie, verifySession } from "../../../../lib/auth-core";
+import { SESSION_COOKIE, buildClearSessionCookie, readBearerToken, readCookie, verifySession } from "../../../../lib/auth-core";
 import { getControlDb, getSessionSecret, sha256Hex } from "../../../../lib/server-auth";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,9 @@ export const runtime = "nodejs";
 
 /** POST /api/auth/logout — revokes the session row and clears the cookie. Always clears the cookie. */
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const claims = await verifySession(readCookie(req.headers.get("cookie"), SESSION_COOKIE), getSessionSecret());
+  const rawToken =
+    readCookie(req.headers.get("cookie"), SESSION_COOKIE) ?? readBearerToken(req.headers.get("authorization"));
+  const claims = await verifySession(rawToken, getSessionSecret());
   const sql = getControlDb();
   if (claims && sql) {
     try {

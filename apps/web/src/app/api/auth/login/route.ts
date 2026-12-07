@@ -144,7 +144,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
     await writeAuditEvent(sql, { eventType: "LOGIN_SUCCEEDED", severity: "INFO", tenantId: membership.tenant_id, actorUserId: user.id, ip, metadata: { email, isSuperAdmin: grantSuperAdmin } });
 
-    const res = NextResponse.json({ authenticated: true, tenantSlug: membership.slug, role: membership.role, isSuperAdmin: grantSuperAdmin });
+    const isMobileClient = req.headers.get("x-cc-client") === "mobile";
+    const body = isMobileClient
+      ? {
+          authenticated: true,
+          userId: user.id,
+          email: user.email,
+          tenantSlug: membership.slug,
+          role: membership.role,
+          locations: membership.allowed_location_ids ?? [],
+          isSuperAdmin: grantSuperAdmin,
+          sessionToken: token,
+          expiresAt: exp
+        }
+      : {
+          authenticated: true,
+          tenantSlug: membership.slug,
+          role: membership.role,
+          isSuperAdmin: grantSuperAdmin
+        };
+
+    const res = NextResponse.json(body);
     res.headers.set("Set-Cookie", buildSessionCookie(token));
     res.headers.set("Cache-Control", "no-store");
     return res;

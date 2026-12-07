@@ -8,6 +8,7 @@ import { neon } from "@neondatabase/serverless";
 import {
   SESSION_COOKIE,
   isSecretUsable,
+  readBearerToken,
   readCookie,
   verifySession,
   type SessionClaims
@@ -79,10 +80,14 @@ export function clientIp(headers: Headers): string | null {
  * that the session row still exists, is not revoked and has not expired.
  * Returns null on any failure, including a database error: never "allow because we could not check".
  */
-export async function getVerifiedSession(cookieHeader: string | null): Promise<SessionClaims | null> {
+export async function getVerifiedSession(
+  cookieHeader: string | null,
+  authorizationHeader?: string | null
+): Promise<SessionClaims | null> {
   const secret = getSessionSecret();
   if (!secret) return null;
-  const claims = await verifySession(readCookie(cookieHeader, SESSION_COOKIE), secret);
+  const rawToken = readCookie(cookieHeader, SESSION_COOKIE) ?? readBearerToken(authorizationHeader);
+  const claims = await verifySession(rawToken, secret);
   if (!claims) return null;
   const sql = getControlDb();
   if (!sql) return null;
@@ -102,7 +107,7 @@ export async function getVerifiedSession(cookieHeader: string | null): Promise<S
 export async function requireSession(
   req: NextRequest
 ): Promise<{ session: SessionClaims; denied?: undefined } | { session?: undefined; denied: NextResponse }> {
-  const session = await getVerifiedSession(req.headers.get("cookie"));
+  const session = await getVerifiedSession(req.headers.get("cookie"), req.headers.get("authorization"));
   if (session) return { session };
   const denied = NextResponse.json({ error: "UNAUTHENTICATED", message: "Sign in required" }, { status: 401 });
   denied.headers.set("Cache-Control", "no-store");
