@@ -1,8 +1,7 @@
-import type { ExpoConfig } from "expo/config";
-
 const useSqlCipher = process.env.EXPO_USE_SQLCIPHER !== "false";
 
-const config: ExpoConfig = {
+/** @type {import('expo/config').ExpoConfig} */
+module.exports = {
   name: "CashCall",
   slug: "cashcall-mobile",
   owner: "cashcall.io",
@@ -19,10 +18,7 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: "io.cashcall.app",
     supportsTablet: true,
-    associatedDomains: [
-      "applinks:cashcall.io",
-      "applinks:portal.hbk-usa.net"
-    ],
+    associatedDomains: ["applinks:cashcall.io", "applinks:portal.hbk-usa.net"],
     infoPlist: {
       NSCameraUsageDescription:
         "CashCall uses your camera to scan Sysco, US Foods, and Restaurant Depot invoices or Z-reports — even offline in walk-in coolers.",
@@ -97,5 +93,3 @@ const config: ExpoConfig = {
     }
   }
 };
-
-export default config;
