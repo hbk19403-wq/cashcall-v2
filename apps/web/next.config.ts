@@ -7,6 +7,24 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/investors/srs-pdf": ["./private-docs/CashCall_SRS_SAD_v1.0_PROD.pdf"]
   },
+  async headers() {
+    return [
+      {
+        source: "/.well-known/apple-app-site-association",
+        headers: [
+          { key: "Content-Type", value: "application/json; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }
+        ]
+      },
+      {
+        source: "/.well-known/assetlinks.json",
+        headers: [
+          { key: "Content-Type", value: "application/json; charset=utf-8" },
+          { key: "Cache-Control", value: "public, max-age=3600, s-maxage=3600" }
+        ]
+      }
+    ];
+  },
   experimental: {
     cpus: 2,
     workerThreads: false

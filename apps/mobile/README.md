@@ -12,7 +12,7 @@ npx expo start
 ```
 
 ## Before App Store / Play Store Submission
-1. Replace `TEAMIDPLACEHOLDER` in `apps/web/public/.well-known/apple-app-site-association` with your 10-character Apple Developer Team ID.
+1. Set `APPLE_TEAM_ID` in Vercel Environment Variables (or replace `TEAMIDPLACEHOLDER` in `apps/web/src/app/.well-known/apple-app-site-association/route.ts`) with your 10-character Apple Developer Team ID.
 2. Replace the placeholder SHA-256 fingerprint in `apps/web/public/.well-known/assetlinks.json` with your Google Play App Signing certificate fingerprint.
 3. Add `react-native-vision-camera` & `react-native-ssl-public-key-pinning` in an EAS custom dev build (`eas build --profile preview`).
 4. Never commit `.env` secrets or bundle `@supabase/supabase-js` (all auth uses CashCall's signed HTTPS API + `expo-secure-store`).
