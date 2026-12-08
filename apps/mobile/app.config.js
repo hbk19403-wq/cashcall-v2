@@ -5,7 +5,7 @@ module.exports = {
   name: "CashCall",
   slug: "cashcall-mobile",
   owner: "cashcall.io",
-  version: "1.0.0",
+  version: "1.0.1",
   orientation: "portrait",
   scheme: "cashcall",
   userInterfaceStyle: "dark",
@@ -30,7 +30,7 @@ module.exports = {
   },
   android: {
     package: "io.cashcall.app",
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#064E3B"
