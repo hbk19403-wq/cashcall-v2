@@ -1,0 +1,23 @@
+# Keep Expo EAS Cloud Build archives focused strictly on apps/mobile/
+# (excludes Next.js web app, PDFs, local audits, and root workspaces).
+node_modules/
+apps/mobile/node_modules/
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/android/
+apps/mobile/ios/
+apps/web/
+apps/worker/
+apps/control-plane/
+packages/
+tools/
+tests/
+docs/
+Cashcall_antigravity/
+*.pdf
+*.command
+package.json
+package-lock.json
+tsconfig.json
+eslint.config.mjs
+vercel.json
