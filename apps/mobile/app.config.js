@@ -5,7 +5,7 @@ module.exports = {
   name: "CashCall",
   slug: "cashcall-mobile",
   owner: "cashcall.io",
-  version: "1.0.1",
+  version: "1.0.2",
   orientation: "portrait",
   scheme: "cashcall",
   userInterfaceStyle: "dark",
@@ -30,7 +30,7 @@ module.exports = {
   },
   android: {
     package: "io.cashcall.app",
-    versionCode: 2,
+    versionCode: 3,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#064E3B"
@@ -62,6 +62,16 @@ module.exports = {
     "expo-router",
     "expo-asset",
     "expo-font",
+    [
+      "expo-build-properties",
+      {
+        android: {
+          compileSdkVersion: 35,
+          targetSdkVersion: 35,
+          minSdkVersion: 24
+        }
+      }
+    ],
     [
       "expo-camera",
       {
