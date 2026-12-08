@@ -240,11 +240,19 @@ export async function fetchPublicSandbox(): Promise<{
   readonly weeklyAlertTotalUsd: string;
 }> {
   const raw = (await requestJson("/api/sandbox", { auth: false })) as {
-    dailyFlash?: unknown[];
-    alerts?: Array<{ weeklyImpactMillicents?: string }>;
+    days?: unknown[];
+    priceAlerts?: Array<{ weeklyImpactMillicents?: string | number }>;
+    priceTrackerHeaderTotalFormatted?: string;
   };
-  const dailyFlash = Array.isArray(raw?.dailyFlash) ? raw.dailyFlash : [];
-  const alerts = Array.isArray(raw?.alerts) ? raw.alerts : [];
+  const days = Array.isArray(raw?.days) ? raw.days : [];
+  const alerts = Array.isArray(raw?.priceAlerts) ? raw.priceAlerts : [];
+  if (typeof raw?.priceTrackerHeaderTotalFormatted === "string" && raw.priceTrackerHeaderTotalFormatted.length > 0) {
+    return {
+      dailyFlashCount: days.length,
+      alertCount: alerts.length,
+      weeklyAlertTotalUsd: raw.priceTrackerHeaderTotalFormatted
+    };
+  }
   let sumMc = 0;
   for (const a of alerts) {
     const n = Number(a?.weeklyImpactMillicents ?? 0);
@@ -255,9 +263,9 @@ export async function fetchPublicSandbox(): Promise<{
     maximumFractionDigits: 2
   });
   return {
-    dailyFlashCount: dailyFlash.length,
+    dailyFlashCount: days.length,
     alertCount: alerts.length,
-    weeklyAlertTotalUsd: `$${usd}`
+    weeklyAlertTotalUsd: `+$${usd}`
   };
 }
 

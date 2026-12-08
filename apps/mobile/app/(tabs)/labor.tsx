@@ -176,13 +176,13 @@ export default function LaborScreen() {
 
         {/* Selected day header */}
         <View style={[s.summaryCard, over ? s.sumWarn : s.sumOk]}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={s.sumDate}>{day.label}</Text>
             <Text style={s.sub}>
               Employer tax burden accrual (FICA/FUTA/WC): {day.burdenTax}
             </Text>
           </View>
-          <View style={{ alignItems: "flex-end" }}>
+          <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
             <Text style={s.sumTotal}>{day.total}</Text>
             <Text style={[s.sumPct, over ? { color: "#FDE68A" } : { color: "#6EE7B7" }]}>
               {day.pct.toFixed(1)}% {day.otHours > 0 ? `· ${day.otHours}h OT` : "· On Target"}
