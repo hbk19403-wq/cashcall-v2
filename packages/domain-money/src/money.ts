@@ -267,3 +267,142 @@ export function sumBigInts(values: readonly bigint[]): bigint {
   }
   return acc;
 }
+
+/**
+ * CashCall v2.0 — Round Half-Even (Banker's Rounding) & Null-Safe Ratio Primitives.
+ *
+ * Engineering Rules:
+ *   - Integer minor units end-to-end; zero IEEE-754 floating point.
+ *   - Round half-even, and only at the final step.
+ *   - Any ratio or quotient with a zero denominator is undefined: returns `null` (never `0`).
+ */
+
+/**
+ * Exact BigInt division rounded half-even (ties to nearest even integer).
+ * Returns `null` when `denominator === 0n`.
+ */
+export function divRoundHalfEven(
+  numerator: bigint,
+  denominator: bigint
+): bigint | null {
+  if (denominator === 0n) {
+    return null;
+  }
+  const negative = (numerator < 0n) !== (denominator < 0n);
+  const absNum = numerator < 0n ? -numerator : numerator;
+  const absDen = denominator < 0n ? -denominator : denominator;
+
+  const quotient = absNum / absDen;
+  const remainder = absNum % absDen;
+  const twiceRemainder = remainder * 2n;
+
+  let rounded: bigint;
+  if (twiceRemainder > absDen) {
+    rounded = quotient + 1n;
+  } else if (twiceRemainder < absDen) {
+    rounded = quotient;
+  } else {
+    // Exact half-tie: round to nearest even integer
+    rounded = quotient % 2n === 0n ? quotient : quotient + 1n;
+  }
+
+  return negative && rounded !== 0n ? -rounded : rounded;
+}
+
+/**
+ * Compute ratio in integer basis points (100 bps = 1.00%), rounded half-even.
+ * Returns `null` when `denominator === 0n` (never `0`).
+ */
+export function computeRatioBpsOrNull(
+  numerator: bigint,
+  denominator: bigint
+): number | null {
+  const scaled = divRoundHalfEven(numerator * BPS_SCALE, denominator);
+  if (scaled === null) {
+    return null;
+  }
+  if (
+    scaled > BigInt(Number.MAX_SAFE_INTEGER) ||
+    scaled < BigInt(Number.MIN_SAFE_INTEGER)
+  ) {
+    throw new RangeError(`RATIO_BPS_OUT_OF_SAFE_INTEGER_RANGE: ${scaled.toString()}`);
+  }
+  return Number(scaled);
+}
+
+/**
+ * Apply integer basis points (e.g. 1250 bps = 12.50%) using round half-even.
+ */
+export function applyBpsHalfEven(amountMillicents: bigint, bps: number): bigint {
+  if (!Number.isInteger(bps)) {
+    throw new RangeError(`NON_INTEGER_BPS: ${bps}`);
+  }
+  const result = divRoundHalfEven(amountMillicents * BigInt(bps), BPS_SCALE);
+  // BPS_SCALE is 10_000n (strictly non-zero), so result is always bigint.
+  return result!;
+}
+
+/**
+ * Round millicents (10^-5 USD) to integer cents (10^-2 USD) using round half-even.
+ */
+export function millicentsToCentsHalfEven(millicents: bigint): bigint {
+  return divRoundHalfEven(millicents, MILLICENTS_PER_CENT)!;
+}
+
+/**
+ * Format basis points as percentage string using round half-even, or "No data" when `bps === null`.
+ */
+export function formatBpsPercentOrNoData(
+  bps: number | null,
+  options?: { decimals?: 1 | 2; noDataLabel?: string }
+): string {
+  if (bps === null) {
+    return options?.noDataLabel ?? "No data";
+  }
+  if (!Number.isInteger(bps)) {
+    throw new RangeError(`NON_INTEGER_BPS: ${bps}`);
+  }
+  const decimals = options?.decimals ?? 1;
+  if (decimals === 2) {
+    const isNeg = bps < 0;
+    const absBps = Math.abs(bps);
+    const whole = Math.floor(absBps / 100);
+    const frac = String(absBps % 100).padStart(2, "0");
+    return `${isNeg && absBps > 0 ? "-" : ""}${whole}.${frac}%`;
+  }
+  const tenths = divRoundHalfEven(BigInt(bps), 10n)!;
+  const isNeg = tenths < 0n;
+  const absTenths = isNeg ? -tenths : tenths;
+  const whole = absTenths / 10n;
+  const frac = absTenths % 10n;
+  return `${isNeg && absTenths > 0n ? "-" : ""}${whole.toString()}.${frac.toString()}%`;
+}
+
+/**
+ * Format millicents to USD string using round half-even at final step, or "No data" when `null`.
+ */
+export function formatMillicentsToUsdOrNoData(
+  millicents: bigint | null,
+  options?: { showPlusSign?: boolean; decimals?: 2 | 4; noDataLabel?: string }
+): string {
+  if (millicents === null) {
+    return options?.noDataLabel ?? "No data";
+  }
+  const decimals = options?.decimals ?? 2;
+  if (decimals === 4) {
+    const scaled = divRoundHalfEven(millicents, 10n)!;
+    const isNeg = scaled < 0n;
+    const absScaled = isNeg ? -scaled : scaled;
+    const prefix = isNeg ? "-" : options?.showPlusSign && absScaled > 0n ? "+" : "";
+    const whole = absScaled / 10_000n;
+    const frac = (absScaled % 10_000n).toString().padStart(4, "0");
+    return `${prefix}$${addThousandsCommas(whole.toString())}.${frac}`;
+  }
+  const cents = millicentsToCentsHalfEven(millicents);
+  const isNeg = cents < 0n;
+  const absCents = isNeg ? -cents : cents;
+  const prefix = isNeg ? "-" : options?.showPlusSign && absCents > 0n ? "+" : "";
+  const whole = absCents / 100n;
+  const frac = (absCents % 100n).toString().padStart(2, "0");
+  return `${prefix}$${addThousandsCommas(whole.toString())}.${frac}`;
+}
