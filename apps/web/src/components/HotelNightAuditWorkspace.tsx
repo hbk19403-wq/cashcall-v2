@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { HotelCostAndHousekeepingPanel } from "./HotelCostAndHousekeepingPanel";
 
 interface HotelLocation {
   readonly id: string;
@@ -559,9 +560,11 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
             {latestSnap ? latestSnap.cporFormatted : "No data"}
           </div>
           <div style={{ fontSize: 12, color: "#94a3b8" }}>
-            {latestSnap && latestSnap.missingInputs.length > 0
-              ? `Pending Phase 3 inputs: ${latestSnap.missingInputs.join(", ")}`
-              : "Never estimated when cost feeds are missing"}
+            {latestSnap && latestSnap.netRevparOperatingFormatted && latestSnap.netRevparOperatingFormatted !== "No data"
+              ? `Operating Net RevPAR: ${latestSnap.netRevparOperatingFormatted}`
+              : latestSnap && latestSnap.missingInputs.length > 0
+                ? `Missing CPOR inputs: ${latestSnap.missingInputs.join(", ")}`
+                : "Never estimated when cost feeds are missing"}
           </div>
         </div>
       </section>
@@ -826,6 +829,14 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
         </section>
       )}
 
+      {/* Phase 3: Hotel Vendor/Utility/CapEx-PIP Accruals & Housekeeping Minutes-per-Room */}
+      {selectedLocId && (
+        <HotelCostAndHousekeepingPanel
+          locationId={selectedLocId}
+          onCostsUpdated={() => loadWorkspace(selectedLocId)}
+        />
+      )}
+
       {/* Committed Daily Snapshots History */}
       <section className="cc-card" style={{ overflowX: "auto" }}>
         <h3 style={{ marginTop: 0 }}>Stored Daily Hotel Snapshots</h3>
@@ -845,6 +856,7 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
                 <th>ADR</th>
                 <th>RevPAR</th>
                 <th>CPOR</th>
+                <th>Net RevPAR</th>
               </tr>
             </thead>
             <tbody>
@@ -860,6 +872,7 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
                   <td>{s.adrFormatted}</td>
                   <td>{s.revparFormatted}</td>
                   <td>{s.cporFormatted}</td>
+                  <td>{s.netRevparOperatingFormatted ?? "No data"}</td>
                 </tr>
               ))}
             </tbody>
