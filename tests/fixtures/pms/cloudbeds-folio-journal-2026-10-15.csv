@@ -1,0 +1,5 @@
+Business Date,Folio ID,Reservation ID,OTA Confirmation,Source,Guest Name,Check-In,Check-Out,Status,Payment Method,Room Charges,Taxes,Fees,Other Charges,Payments,Balance
+2026-10-15,FOL-10411,RES-98101,EXP-77419022,Expedia,Elena Morales,2026-10-14,2026-10-16,IN_HOUSE,Expedia Virtual Card (VCC),$129.00,$15.48,$8.00,$0.00,$152.48,$0.00
+2026-10-15,FOL-10412,RES-98102,BKG-44910218,Booking.com,Marcus Chen,2026-10-15,2026-10-17,IN_HOUSE,Booking.com Virtual Card,$135.00,$16.20,$8.00,$14.50,$0.00,$173.70
+2026-10-15,FOL-10413,RES-98103,,Direct Web,Sarah Jenkins,2026-10-13,2026-10-15,CHECKED_OUT,Visa Card,$118.00,$14.16,$8.00,$0.00,$140.16,$0.00
+2026-10-15,FOL-10414,RES-98104,,Corporate Direct,Apex Logistics Crew,2026-10-15,2026-10-18,CITY_LEDGER,Direct Bill,$360.00,$43.20,$24.00,$0.00,$0.00,$427.20
