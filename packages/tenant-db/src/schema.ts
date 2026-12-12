@@ -1071,6 +1071,160 @@ export const housekeepingDailyMetrics = pgTable(
   ]
 );
 
+export const otaPayoutStatements = pgTable(
+  "ota_payout_statements",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    sourceFormat: text("source_format").notNull(),
+    sourceFilename: text("source_filename").notNull(),
+    fileSha256: char("file_sha256", { length: 64 }).notNull(),
+    statementPeriodStart: date("statement_period_start"),
+    statementPeriodEnd: date("statement_period_end"),
+    contractedCommissionBps: integer("contracted_commission_bps").notNull().default(1800),
+    status: text("status").notNull(),
+    providerReportedGrossMillicents: bigint("provider_reported_gross_millicents", { mode: "bigint" }),
+    providerReportedCommissionMillicents: bigint("provider_reported_commission_millicents", { mode: "bigint" }),
+    providerReportedNetMillicents: bigint("provider_reported_net_millicents", { mode: "bigint" }),
+    computedGrossMillicents: bigint("computed_gross_millicents", { mode: "bigint" }),
+    computedCommissionMillicents: bigint("computed_commission_millicents", { mode: "bigint" }),
+    computedNetMillicents: bigint("computed_net_millicents", { mode: "bigint" }),
+    reconciliationDiffMillicents: bigint("reconciliation_diff_millicents", { mode: "bigint" }),
+    linesIngested: integer("lines_ingested").notNull().default(0),
+    mismatchesFound: integer("mismatches_found").notNull().default(0),
+    rejectionCode: text("rejection_code"),
+    rejectionReason: text("rejection_reason"),
+    payloadShapeJson: jsonb("payload_shape_json").notNull().default({}),
+    importedByUserId: text("imported_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_ota_payout_stmt_loc_sha").on(t.locationId, t.fileSha256),
+    index("idx_ota_payout_statements_loc_created").on(t.locationId, t.createdAt)
+  ]
+);
+
+export const otaPayoutLines = pgTable(
+  "ota_payout_lines",
+  {
+    id: text("id").primaryKey(),
+    statementId: text("statement_id")
+      .notNull()
+      .references(() => otaPayoutStatements.id, { onDelete: "cascade" }),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    provider: text("provider").notNull(),
+    businessDate: date("business_date").notNull(),
+    externalConfirmationId: text("external_confirmation_id").notNull(),
+    reservationId: text("reservation_id"),
+    guestName: text("guest_name"),
+    bookingStatus: text("booking_status").notNull().default("STAYED"),
+    paymentRail: text("payment_rail").notNull().default("OTA_VIRTUAL_CARD"),
+    vccLast4: text("vcc_last4"),
+    grossBookingMillicents: bigint("gross_booking_millicents", { mode: "bigint" }).notNull(),
+    commissionMillicents: bigint("commission_millicents", { mode: "bigint" }).notNull().default(0n),
+    commissionRateBps: integer("commission_rate_bps"),
+    taxRemittedByOtaMillicents: bigint("tax_remitted_by_ota_millicents", { mode: "bigint" }).notNull().default(0n),
+    adjustmentsMillicents: bigint("adjustments_millicents", { mode: "bigint" }).notNull().default(0n),
+    netPayoutMillicents: bigint("net_payout_millicents", { mode: "bigint" }).notNull(),
+    vccChargedMillicents: bigint("vcc_charged_millicents", { mode: "bigint" }).notNull().default(0n),
+    matchedFolioId: text("matched_folio_id").references(() => hotelFolios.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_ota_payout_line_key").on(
+      t.locationId,
+      t.statementId,
+      t.externalConfirmationId,
+      t.businessDate
+    ),
+    index("idx_ota_payout_lines_loc_date_provider").on(t.locationId, t.businessDate, t.provider)
+  ]
+);
+
+export const deliveryPayoutStatements = pgTable(
+  "delivery_payout_statements",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    channel: text("channel").notNull(),
+    sourceFormat: text("source_format").notNull(),
+    sourceFilename: text("source_filename").notNull(),
+    fileSha256: char("file_sha256", { length: 64 }).notNull(),
+    statementPeriodStart: date("statement_period_start"),
+    statementPeriodEnd: date("statement_period_end"),
+    contractedCommissionBps: integer("contracted_commission_bps").notNull().default(2500),
+    status: text("status").notNull(),
+    providerReportedGrossMillicents: bigint("provider_reported_gross_millicents", { mode: "bigint" }),
+    providerReportedCommissionMillicents: bigint("provider_reported_commission_millicents", { mode: "bigint" }),
+    providerReportedTaxMillicents: bigint("provider_reported_tax_millicents", { mode: "bigint" }),
+    providerReportedRefundsMillicents: bigint("provider_reported_refunds_millicents", { mode: "bigint" }),
+    providerReportedNetMillicents: bigint("provider_reported_net_millicents", { mode: "bigint" }),
+    computedGrossMillicents: bigint("computed_gross_millicents", { mode: "bigint" }),
+    computedNetMillicents: bigint("computed_net_millicents", { mode: "bigint" }),
+    reconciliationDiffMillicents: bigint("reconciliation_diff_millicents", { mode: "bigint" }),
+    daysIngested: integer("days_ingested").notNull().default(0),
+    mismatchesFound: integer("mismatches_found").notNull().default(0),
+    rejectionCode: text("rejection_code"),
+    rejectionReason: text("rejection_reason"),
+    payloadShapeJson: jsonb("payload_shape_json").notNull().default({}),
+    importedByUserId: text("imported_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_delivery_payout_stmt_loc_sha").on(t.locationId, t.fileSha256),
+    index("idx_delivery_payout_statements_loc_created").on(t.locationId, t.createdAt)
+  ]
+);
+
+export const payoutReconciliationMismatches = pgTable(
+  "payout_reconciliation_mismatches",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    vertical: text("vertical").notNull(),
+    statementSourceType: text("statement_source_type").notNull(),
+    statementId: text("statement_id").notNull(),
+    provider: text("provider").notNull(),
+    businessDate: date("business_date").notNull(),
+    referenceId: text("reference_id").notNull(),
+    classification: text("classification").notNull(),
+    severity: text("severity").notNull(),
+    expectedMillicents: bigint("expected_millicents", { mode: "bigint" }).notNull().default(0n),
+    actualMillicents: bigint("actual_millicents", { mode: "bigint" }).notNull().default(0n),
+    varianceMillicents: bigint("variance_millicents", { mode: "bigint" }).notNull().default(0n),
+    contractedRateBps: integer("contracted_rate_bps"),
+    actualRateBps: integer("actual_rate_bps"),
+    summaryText: text("summary_text").notNull(),
+    evidenceJson: jsonb("evidence_json").notNull().default({}),
+    status: text("status").notNull().default("OPEN"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_payout_mismatch_key").on(
+      t.locationId,
+      t.statementId,
+      t.referenceId,
+      t.classification
+    ),
+    index("idx_payout_mismatches_loc_vert_status").on(
+      t.locationId,
+      t.vertical,
+      t.status,
+      t.businessDate
+    )
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -1121,7 +1275,11 @@ export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
   "hotel_daily_night_audits",
   "hotel_folios",
   "daily_cost_accruals",
-  "housekeeping_daily_metrics"
+  "housekeeping_daily_metrics",
+  "ota_payout_statements",
+  "ota_payout_lines",
+  "delivery_payout_statements",
+  "payout_reconciliation_mismatches"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [
