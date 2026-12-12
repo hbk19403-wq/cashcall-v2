@@ -36,7 +36,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     fallbackName: session.tenantSlug
   });
 
-  const subject = `⚡ 6:00 AM Profit Brief: ${digest.summary.formatted.ownerMadePerDay}/day · ${digest.summary.formatted.grossMarginPct} Gross Margin — ${digest.restaurantName}`;
+  const statusSuffix =
+    digest.dayState === "SYNCED" ? "" : ` [${digest.dayState}]`;
+  const subject = `⚡ 6:00 AM Profit Brief${statusSuffix}: ${digest.formatted.ownerMadePerDay} · ${digest.formatted.grossMarginPct} Gross Margin — ${digest.restaurantName}`;
   const delivery = await sendDailyBriefEmailViaResend({
     to: session.email,
     subject,
@@ -71,8 +73,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       metadata: {
         to: session.email,
         businessDate: digest.businessDate,
-        ownerMadePerDay: digest.summary.formatted.ownerMadePerDay,
-        grossMarginPct: digest.summary.formatted.grossMarginPct,
+        dayState: digest.dayState,
+        missingInputs: digest.missingInputs,
+        ownerMadePerDay: digest.formatted.ownerMadePerDay,
+        grossMarginPct: digest.formatted.grossMarginPct,
         providerId: delivery.providerId ?? null
       }
     });
@@ -87,7 +91,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       reason: delivery.reason ?? null,
       restaurantName: digest.restaurantName,
       businessDate: digest.businessDate,
-      metrics: digest.summary.formatted
+      dayState: digest.dayState,
+      missingInputs: digest.missingInputs,
+      metrics: digest.formatted
     },
     { status: delivery.sent || twilioDelivery?.sent ? 200 : 503 }
   );

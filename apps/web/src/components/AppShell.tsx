@@ -206,7 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>💳 Bill Pay (ACH)</Link>
               <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>💰 GPO Rebates</Link>
               <Link className="cc-mobile-sheet-link" href="/dashboard/accounting" onClick={() => setMoreOpen(false)}>📒 QBO / CPA Close</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🔒 ZK Vault</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🔒 Document Vault</Link>
               <Link className="cc-mobile-sheet-link" href="/settings/integrations" onClick={() => setMoreOpen(false)}>🔌 POS &amp; Payroll</Link>
               <Link className="cc-mobile-sheet-link" href="/settings/notifications" onClick={() => setMoreOpen(false)}>📲 6AM Brief</Link>
               <Link className="cc-mobile-sheet-link" href="/audit-free" onClick={() => setMoreOpen(false)}>🧾 Free Audit</Link>

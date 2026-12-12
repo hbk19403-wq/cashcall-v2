@@ -84,7 +84,18 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
             ? "DAY_23_7D_LEFT"
             : "ACTIVE_TRIAL";
 
-    const isCanaryHbk = session.tenantId === "ten_hbk_canary";
+    // Query actual connected integrations for this tenant — zero hardcoded tenant special cases
+    const connRows = (await sql`
+      SELECT DISTINCT provider
+      FROM tenant_integration_connections
+      WHERE tenant_id = ${session.tenantId} AND status = 'CONNECTED'
+    `.catch(() => [])) as Array<{ provider: string }>;
+    const connectedProviders = new Set(connRows.map((c) => c.provider));
+    const posConnected =
+      connectedProviders.has("SQUARE") ||
+      connectedProviders.has("CLOVER") ||
+      connectedProviders.has("TOAST");
+    const payrollConnected = connectedProviders.has("ADP") || connectedProviders.has("GUSTO");
 
     const res = NextResponse.json({
       tenantId: row.tenant_id,
@@ -94,7 +105,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       pendingPlanCode: row.pending_plan_code ?? "PRO_219_ANNUAL",
       licensedLocations: row.licensed_locations ?? 1,
       isTrial,
-      isCanaryHbk,
+      isCanaryHbk: false,
       daysRemaining,
       trialEndsAt: row.trial_ends_at,
       isExpiredReadOnly,
@@ -105,10 +116,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       cardLast4: row.card_last4,
       cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
       onboarding: {
-        posConnected: isCanaryHbk,
-        payrollConnected: isCanaryHbk,
-        firstInvoiceUploaded: isCanaryHbk,
-        digestEnabled: isCanaryHbk
+        posConnected,
+        payrollConnected,
+        firstInvoiceUploaded: false,
+        digestEnabled: !isTrial
       }
     });
     res.headers.set("Cache-Control", "no-store");

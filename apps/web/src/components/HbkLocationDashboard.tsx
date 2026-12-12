@@ -5,9 +5,14 @@ import React, { useEffect, useMemo, useState } from "react";
 interface ApiStoreRow {
   readonly id: string;
   readonly name: string;
+  readonly vertical?: "RESTAURANT" | "HOTEL";
+  readonly dayState?: string;
+  readonly missingInputs?: readonly string[];
   readonly foodPct: string;
   readonly netSalesFormatted?: string;
   readonly laborPct?: string;
+  readonly primePct?: string;
+  readonly primeCostBps?: number | null;
   readonly salariedPayrollFormatted?: string;
 }
 
@@ -16,38 +21,12 @@ interface SummaryPayload {
   readonly siloSchema?: string;
   readonly role: string;
   readonly visibleLocationCount: number;
+  readonly groupRollup?: ApiStoreRow | null;
   readonly stores: readonly ApiStoreRow[];
 }
 
-interface StoreSnapshot {
-  readonly id: string;
-  readonly name: string;
-  readonly netSales: string;
-  readonly netSalesNum: number;
-  readonly flashFoodPct: number;
-  readonly invFoodPct: number;
-  readonly laborPct: number;
-}
-
-function parseUsd(v?: string): number {
-  if (!v) return 0;
-  const n = Number(v.replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-}
-
-function parsePct(v?: string): number {
-  if (!v) return 0;
-  const n = Number(v.replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-}
-
-function formatUsd(n: number): string {
-  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 export function HbkLocationDashboard({
-  tenantSlug = "workspace",
-  isCanaryHbk = false
+  tenantSlug = "workspace"
 }: {
   tenantSlug?: string;
   isCanaryHbk?: boolean;
@@ -55,8 +34,8 @@ export function HbkLocationDashboard({
   const [loading, setLoading] = useState(true);
   const [siloSchema, setSiloSchema] = useState<string>("");
   const [rawStores, setRawStores] = useState<readonly ApiStoreRow[]>([]);
+  const [groupRollup, setGroupRollup] = useState<ApiStoreRow | null>(null);
   const [selectedId, setSelectedId] = useState("ALL");
-  const [cogsMode, setCogsMode] = useState<"FLASH" | "INVENTORY">("INVENTORY");
   const [previewRole, setPreviewRole] = useState<"OWNER" | "GM" | "CHEF" | "CPA_ADVISOR">("OWNER");
   const [rbacSnapshot, setRbacSnapshot] = useState<string>("");
 
@@ -69,6 +48,7 @@ export function HbkLocationDashboard({
         const data = (await res.json()) as SummaryPayload;
         if (!cancelled) {
           setRawStores(data.stores ?? []);
+          setGroupRollup(data.groupRollup ?? null);
           setSiloSchema(data.siloSchema ?? "");
         }
       } finally {
@@ -80,73 +60,33 @@ export function HbkLocationDashboard({
     };
   }, []);
 
-  const stores = useMemo<readonly StoreSnapshot[]>(() => {
-    const individuals: StoreSnapshot[] = rawStores.map((r) => {
-      const invFood = parsePct(r.foodPct);
-      const flashFood = invFood > 0 ? Number((invFood + 0.5).toFixed(1)) : 0;
-      const salesNum = parseUsd(r.netSalesFormatted);
-      return {
-        id: r.id,
-        name: r.name,
-        netSales: r.netSalesFormatted ?? "$0.00",
-        netSalesNum: salesNum,
-        flashFoodPct: flashFood,
-        invFoodPct: invFood,
-        laborPct: parsePct(r.laborPct)
-      };
-    });
-
-    if (individuals.length === 0) {
+  // Pure display list — every figure is server-computed via @cashcall/domain-accounting (zero browser math)
+  const stores = useMemo<readonly ApiStoreRow[]>(() => {
+    if (rawStores.length === 0) {
       return [
         {
           id: "ALL",
-          name: `${tenantSlug} — Awaiting First POS Sync`,
-          netSales: "$0.00",
-          netSalesNum: 0,
-          flashFoodPct: 0,
-          invFoodPct: 0,
-          laborPct: 0
+          name: `${tenantSlug} — Awaiting First POS / PMS Sync`,
+          dayState: "UNSYNCED",
+          missingInputs: ["pos_sales", "food_cogs", "payroll_labor"],
+          netSalesFormatted: "No data",
+          foodPct: "No data",
+          laborPct: "No data",
+          primePct: "No data",
+          primeCostBps: null
         }
       ];
     }
-
-    if (individuals.length === 1) {
-      return individuals;
+    if (rawStores.length > 1 && groupRollup) {
+      return [groupRollup, ...rawStores];
     }
-
-    const totalSales = individuals.reduce((acc, s) => acc + s.netSalesNum, 0);
-    const avgInvFood =
-      totalSales > 0
-        ? individuals.reduce((acc, s) => acc + s.invFoodPct * s.netSalesNum, 0) / totalSales
-        : 0;
-    const avgFlashFood =
-      totalSales > 0
-        ? individuals.reduce((acc, s) => acc + s.flashFoodPct * s.netSalesNum, 0) / totalSales
-        : 0;
-    const avgLabor =
-      totalSales > 0
-        ? individuals.reduce((acc, s) => acc + s.laborPct * s.netSalesNum, 0) / totalSales
-        : 0;
-
-    return [
-      {
-        id: "ALL",
-        name: `All ${individuals.length} Locations (Group Roll-Up)`,
-        netSales: formatUsd(totalSales),
-        netSalesNum: totalSales,
-        flashFoodPct: Number(avgFlashFood.toFixed(1)),
-        invFoodPct: Number(avgInvFood.toFixed(1)),
-        laborPct: Number(avgLabor.toFixed(1))
-      },
-      ...individuals
-    ];
-  }, [rawStores, tenantSlug]);
+    return rawStores;
+  }, [rawStores, groupRollup, tenantSlug]);
 
   const active = stores.find((s) => s.id === selectedId) ?? stores[0]!;
-  const foodPct = cogsMode === "FLASH" ? active.flashFoodPct : active.invFoodPct;
-  const primePct = Number((foodPct + active.laborPct).toFixed(1));
-  const hasSales = active.netSalesNum > 0;
-  const onTarget = !hasSales || primePct <= 58.0;
+  const primeBps = active.primeCostBps ?? null;
+  const onTarget = primeBps === null || primeBps <= 5800;
+  const barWidthPct = primeBps !== null ? Math.min(100, Math.max(0, Math.round(primeBps / 100))) : 0;
   const firstLocationId = rawStores[0]?.id ?? "";
 
   async function inspectRoleView(role: "OWNER" | "GM" | "CHEF" | "CPA_ADVISOR") {
@@ -162,9 +102,17 @@ export function HbkLocationDashboard({
     }
   }
 
-  const siloLabel = isCanaryHbk
-    ? "hbk.app.cashcall.io (tenant_hbk)"
-    : `${tenantSlug}.cashcall.io${siloSchema ? ` (${siloSchema})` : ""}`;
+  const siloLabel = `${tenantSlug}.cashcall.io${siloSchema ? ` (${siloSchema})` : ""}`;
+  const statusBadgeText =
+    active.dayState === "UNSYNCED"
+      ? "UNSYNCED"
+      : active.dayState === "PARTIAL"
+        ? "PARTIAL DATA"
+        : primeBps === null
+          ? "NO DATA"
+          : onTarget
+            ? "ON TARGET"
+            : "OVER TARGET";
 
   return (
     <div>
@@ -186,51 +134,44 @@ export function HbkLocationDashboard({
             ))}
           </select>
         </label>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="button"
-            className={cogsMode === "FLASH" ? "cc-btn-primary" : "cc-btn-print"}
-            onClick={() => setCogsMode("FLASH")}
-          >
-            Mode A: 7-Day Smoothed Flash
-          </button>
-          <button
-            type="button"
-            className={cogsMode === "INVENTORY" ? "cc-btn-primary" : "cc-btn-print"}
-            onClick={() => setCogsMode("INVENTORY")}
-          >
-            Mode B: Key-Item Inventory CoGS
-          </button>
-        </div>
+        {active.missingInputs && active.missingInputs.length > 0 && (
+          <div style={{ fontSize: 12.5, color: "#fde68a" }}>
+            Missing feeds: <strong>{active.missingInputs.join(", ")}</strong>
+          </div>
+        )}
       </div>
 
       <div className="cc-grid">
         <div className="cc-card">
-          <div style={{ color: "#94a3b8", fontSize: 13 }}>MTD True Net Sales (3PD Net)</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>{loading ? "Loading..." : active.netSales}</div>
+          <div style={{ color: "#94a3b8", fontSize: 13 }}>True Net Sales (Server-Computed)</div>
+          <div style={{ fontSize: 26, fontWeight: 700 }}>
+            {loading ? "Loading..." : active.netSalesFormatted ?? "No data"}
+          </div>
         </div>
         <div className="cc-card">
-          <div style={{ color: "#94a3b8", fontSize: 13 }}>
-            Food Cost % ({cogsMode === "FLASH" ? "7d Flash" : "Inventory-Adjusted"})
+          <div style={{ color: "#94a3b8", fontSize: 13 }}>Food Cost % (Verified Invoices)</div>
+          <div style={{ fontSize: 26, fontWeight: 700 }}>
+            {loading ? "Loading..." : active.foodPct}
           </div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>{foodPct.toFixed(1)}%</div>
         </div>
         <div className="cc-card">
           <div style={{ color: "#94a3b8", fontSize: 13 }}>Fully Burdened Labor % (Excl. Tips)</div>
-          <div style={{ fontSize: 26, fontWeight: 700 }}>{active.laborPct.toFixed(1)}%</div>
+          <div style={{ fontSize: 26, fontWeight: 700 }}>
+            {loading ? "Loading..." : active.laborPct ?? "No data"}
+          </div>
         </div>
         <div className="cc-card">
           <div style={{ color: "#94a3b8", fontSize: 13 }}>
             Prime Cost % (Target ≤ 58.0%){" "}
-            <span className={`cc-badge ${onTarget ? "cc-badge-ok" : "cc-badge-warn"}`}>
-              {!hasSales ? "AWAITING POS SYNC" : onTarget ? "ON TARGET" : "OVER TARGET"}
+            <span className={`cc-badge ${onTarget && primeBps !== null ? "cc-badge-ok" : "cc-badge-warn"}`}>
+              {statusBadgeText}
             </span>
           </div>
           <div style={{ fontSize: 26, fontWeight: 700, color: onTarget ? "#34d399" : "#fbbf24" }}>
-            {primePct.toFixed(1)}%
+            {loading ? "Loading..." : active.primePct ?? "No data"}
           </div>
           <div className="cc-bar-track">
-            <div className="cc-bar-fill" style={{ width: `${Math.min(100, primePct)}%` }} />
+            <div className="cc-bar-fill" style={{ width: `${barWidthPct}%` }} />
           </div>
         </div>
       </div>

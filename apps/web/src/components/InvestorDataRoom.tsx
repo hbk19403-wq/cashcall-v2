@@ -422,7 +422,7 @@ export function InvestorDataRoom() {
             </tr>
             <tr>
               <td><strong>Data Isolation &amp; Privacy</strong></td>
-              <td><strong>Isolated DB + KMS + ZK Vault · Zero resale</strong></td>
+              <td><strong>Isolated DB + KMS Envelope Encryption · Zero resale</strong></td>
               <td>Shared multi-tenant DB</td>
               <td>Shared DB</td>
               <td>Shared Toast cloud</td>

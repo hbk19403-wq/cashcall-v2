@@ -102,7 +102,7 @@ export async function requireBiometricStepUp(
   }
   const promptByAction: Record<StepUpAction, string> = {
     APPROVE_BILL_PAY: `Authorize vendor payment: ${summaryLabel}`,
-    UNLOCK_ZK_VAULT: "Unlock Zero-Knowledge Document Vault",
+    UNLOCK_ZK_VAULT: "Unlock Encrypted Document Vault",
     EXPORT_DATA: "Confirm organization data export"
   };
   const res = await LocalAuth.authenticateAsync({

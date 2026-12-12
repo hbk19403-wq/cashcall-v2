@@ -170,10 +170,10 @@ export default function FinTechScreen() {
           <Text style={s.status}>{payStatus}</Text>
         </View>
 
-        {/* Zero-Knowledge Document Vault */}
+        {/* Encrypted Document Vault (Hardware Keystore + KMS Envelope) */}
         <View style={s.card}>
           <View style={s.rowBetween}>
-            <Text style={s.eyebrow}>ZERO-KNOWLEDGE VAULT</Text>
+            <Text style={s.eyebrow}>ENCRYPTED DOCUMENT VAULT</Text>
             <Pressable onPress={() => void onToggleVault()}>
               <Text style={s.linkTxt}>{vaultUnlocked ? "🔒 Lock" : `🔓 Unlock (${bioName})`}</Text>
             </Pressable>

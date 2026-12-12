@@ -108,7 +108,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       t.display_name,
       u.email AS owner_email
     FROM tenants t
-    JOIN memberships m ON m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE'
+    JOIN tenant_memberships m ON m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE'
     JOIN users u ON u.id = m.user_id AND u.status = 'ACTIVE'
     WHERE t.status IN ('ACTIVE', 'TRIAL')
     ORDER BY t.id, m.created_at ASC
@@ -127,7 +127,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         tenantId: t.tenant_id,
         fallbackName: t.display_name
       });
-      const subject = `⚡ 6:00 AM Profit Brief: ${digest.summary.formatted.ownerMadePerDay}/day · ${digest.summary.formatted.grossMarginPct} Gross Margin — ${digest.restaurantName}`;
+      // Never send an email filled with fabricated numbers when a tenant has no synced data
+      if (!digest.isReadyToSend) {
+        briefsSkipped++;
+        continue;
+      }
+      const statusSuffix = digest.dayState === "PARTIAL" ? " [Partial Data]" : "";
+      const subject = `⚡ 6:00 AM Profit Brief${statusSuffix}: ${digest.formatted.ownerMadePerDay} · ${digest.formatted.grossMarginPct} Gross Margin — ${digest.restaurantName}`;
       const res = await sendDailyBriefEmailViaResend({
         to: t.owner_email,
         subject,

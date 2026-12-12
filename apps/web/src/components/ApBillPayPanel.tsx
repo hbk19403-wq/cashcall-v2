@@ -33,7 +33,22 @@ export function ApBillPayPanel() {
 
   return (
     <form onSubmit={submitPayment} className="cc-card">
-      <h2 style={{ marginTop: 0 }}>Execute Embedded AP Payment (Dual-Control &amp; Plaid NSF Check)</h2>
+      <div
+        style={{
+          marginBottom: 12,
+          padding: "8px 12px",
+          borderRadius: 8,
+          background: "rgba(245, 158, 11, 0.12)",
+          border: "1px solid rgba(245, 158, 11, 0.4)",
+          fontSize: 12.5,
+          color: "#fde68a"
+        }}
+      >
+        <strong>Roadmap / Accounting Hooks Only:</strong> CashCall records vendor payables and append-only double-entry
+        ledger entries without moving funds or extending credit. Live ACH / virtual card settlement activates only after
+        a licensed banking partner is contracted.
+      </div>
+      <h2 style={{ marginTop: 0 }}>AP Payable &amp; Double-Entry Ledger Hook Preview</h2>
       <div className="cc-grid">
         <label>
           <div style={{ fontSize: 12, color: "#94a3b8" }}>Invoice Gross (USD)</div>

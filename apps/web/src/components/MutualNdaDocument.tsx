@@ -181,7 +181,7 @@ export function MutualNdaDocument({ standalone = false }: MutualNdaDocumentProps
         <p style={{ margin: "0 0 14px 0", textAlign: "justify" }}>
           <strong>WHEREAS</strong>, Cashcall.io has conceived, developed, and owns valuable proprietary technology,
           software platforms, and intellectual property relating to its enterprise restaurant financial visibility,
-          invoice OCR, POS/payroll integration, zero-knowledge encryption, and embedded fintech SaaS platform (including{" "}
+          invoice OCR, POS/payroll integration, per-organization KMS envelope encryption, and embedded fintech SaaS platform (including{" "}
           <em>cashcall.io</em> and <em>portal.hbk-usa.net</em>), including without limitation: (i) all source code,
           object code, software repositories, algorithms, machine-learning and multi-modal vision OCR models, AI Virtual
           CFO engines, database schemas, PostgreSQL/pgvector architectures, APIs, endpoints, user interfaces (UI/UX),

@@ -24,7 +24,7 @@ npx expo start
 - **Live Camera & Offline Queue (`app/(tabs)/scan.tsx`, `src/offline/db.ts`):** `expo-camera` viewfinder with torch toggle, invoice alignment frame, multi-page batch capture (up to 12 pages), gallery import (`expo-image-picker`), SHA-256 local deduplication, SQLCipher-ready SQLite persistence, automatic `NetInfo` reconnect sync, and live `POST /api/invoices/ingest` pipeline check.
 - **Food & Vendor Costs (`app/(tabs)/costs.tsx`):** Category filter pills (`Protein`, `Produce`, `Dairy`, `Dry Goods`), budget progress bars, cross-vendor spike tracker, and 1-tap `POST /api/price-guard/dispute` credit memo drafts.
 - **Labor Pulse (`app/(tabs)/labor.tsx`):** Interactive 7-day touch bar chart (`M–S`) vs. `29.0%` target line with `Prep / Lunch / Dinner` shift & `1.14×` employer tax burden breakdown.
-- **FinTech, GPO & Vault (`app/(tabs)/fintech.tsx`):** `$0 Free ACH` vs `Virtual Card` toggle, Android Strong Biometrics / Face ID step-up (`expo-local-authentication`), live `POST /api/ap/pay` submission, and biometric-locked Zero-Knowledge Document Vault preview.
+- **FinTech, GPO & Vault (`app/(tabs)/fintech.tsx`):** Roadmap Bill Pay preview (hooks only — no live money movement), Android Strong Biometrics / Face ID step-up (`expo-local-authentication`), and biometric-locked Encrypted Document Vault preview.
 
 ## Before Play Store / App Store Submission
 1. Set `APPLE_TEAM_ID` in Vercel Environment Variables (or replace `TEAMIDPLACEHOLDER` in `apps/web/src/app/.well-known/apple-app-site-association/route.ts`) with your 10-character Apple Developer Team ID.

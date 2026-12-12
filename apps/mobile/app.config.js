@@ -25,7 +25,7 @@ module.exports = {
       NSPhotoLibraryUsageDescription:
         "CashCall lets you import vendor invoice photos received via WhatsApp or email.",
       NSFaceIDUsageDescription:
-        "CashCall uses Face ID to authorize B2B vendor Bill Pay disbursements and unlock your Zero-Knowledge Document Vault."
+        "CashCall uses Face ID to protect your session and unlock your locally cached Encrypted Document Vault."
     }
   },
   android: {

@@ -1,6 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { formatMillicentsToUsd, parseDollarsToMillicents } from "@cashcall/domain-money";
+import {
+  computeRatioBpsOrNull,
+  formatBpsPercentOrNoData,
+  formatMillicentsToUsdOrNoData
+} from "@cashcall/domain-money";
+import {
+  computeRestaurantDailyKpisV2,
+  computeRestaurantRollupKpis,
+  type DayDataState,
+  type RestaurantDailyKpiV2Result
+} from "@cashcall/domain-accounting";
 import { getControlDb, requireSession } from "../../../../lib/server-auth";
 import { resolveTenantSchemaName, tenantSchemaExists } from "../../../../lib/tenant-silo";
 
@@ -14,35 +24,22 @@ const RoleQuerySchema = z.object({
 interface StoreSummaryRow {
   id: string;
   name: string;
-  netSalesMillicents: bigint;
+  vertical: "RESTAURANT" | "HOTEL";
+  dayState: DayDataState;
+  missingInputs: readonly string[];
+  netSalesMillicents: bigint | null;
   foodPct: string;
   laborPct: string;
-  salariedPayrollMillicents: bigint;
+  primePct: string;
+  primeCostBps: number | null;
+  salariedPayrollMillicents: bigint | null;
+  kpiResult: RestaurantDailyKpiV2Result;
 }
 
-const FALLBACK_STORE_DATA: StoreSummaryRow[] = [
-  { id: "loc_hbk_atl", name: "HBK Atlanta", netSalesMillicents: parseDollarsToMillicents("162450.00"), foodPct: "27.3%", laborPct: "28.6%", salariedPayrollMillicents: parseDollarsToMillicents("14800.00") },
-  { id: "loc_hbk_frs", name: "HBK Frisco", netSalesMillicents: parseDollarsToMillicents("155900.00"), foodPct: "27.9%", laborPct: "29.4%", salariedPayrollMillicents: parseDollarsToMillicents("14200.00") },
-  { id: "loc_hbk_isl", name: "HBK Iselin", netSalesMillicents: parseDollarsToMillicents("148200.00"), foodPct: "27.0%", laborPct: "28.5%", salariedPayrollMillicents: parseDollarsToMillicents("13900.00") },
-  { id: "loc_hbk_law", name: "HBK Lawrenceville", netSalesMillicents: parseDollarsToMillicents("139100.00"), foodPct: "28.3%", laborPct: "29.2%", salariedPayrollMillicents: parseDollarsToMillicents("13100.00") },
-  { id: "loc_hbk_roy", name: "HBK Royersford", netSalesMillicents: parseDollarsToMillicents("121600.00"), foodPct: "27.7%", laborPct: "29.0%", salariedPayrollMillicents: parseDollarsToMillicents("12400.00") },
-  { id: "loc_hbk_tpa", name: "HBK Tampa", netSalesMillicents: parseDollarsToMillicents("134800.00"), foodPct: "27.5%", laborPct: "28.8%", salariedPayrollMillicents: parseDollarsToMillicents("12900.00") }
-];
-
-const FOOD_PCT_MAP: Record<string, string> = {
-  loc_hbk_atl: "27.3%",
-  loc_hbk_frs: "27.9%",
-  loc_hbk_isl: "27.0%",
-  loc_hbk_law: "28.3%",
-  loc_hbk_roy: "27.7%",
-  loc_hbk_tpa: "27.5%"
-};
-
 async function loadStoresFromTenantSilo(
-  tenantId: string,
-  tenantSlug: string
+  tenantId: string
 ): Promise<{
-  source: "neon_tenant_silo" | "deterministic_fallback" | "new_tenant_empty_silo";
+  source: "neon_tenant_silo" | "unsynced_empty_silo";
   schemaName: string;
   rows: StoreSummaryRow[];
 }> {
@@ -50,55 +47,29 @@ async function loadStoresFromTenantSilo(
   const sql = getControlDb();
 
   if (!sql) {
-    if (tenantId === "ten_hbk_canary") {
-      return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
-    }
-    return {
-      source: "new_tenant_empty_silo",
-      schemaName,
-      rows: [
-        {
-          id: `loc_${tenantSlug}_1`,
-          name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
-          netSalesMillicents: 0n,
-          foodPct: "0.0%",
-          laborPct: "0.0%",
-          salariedPayrollMillicents: 0n
-        }
-      ]
-    };
+    return { source: "unsynced_empty_silo", schemaName, rows: [] };
   }
 
   try {
     const exists = await tenantSchemaExists(sql, schemaName);
     if (!exists) {
-      return {
-        source: "new_tenant_empty_silo",
-        schemaName,
-        rows: [
-          {
-            id: `loc_${tenantSlug}_1`,
-            name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
-            netSalesMillicents: 0n,
-            foodPct: "0.0%",
-            laborPct: "0.0%",
-            salariedPayrollMillicents: 0n
-          }
-        ]
-      };
+      return { source: "unsynced_empty_silo", schemaName, rows: [] };
     }
 
     // Query strictly within the caller's isolated Neon schema with RLS session context set
     const results = await sql.transaction([
       sql.query(`SET LOCAL app.role = 'OWNER'`),
+      sql.query(`SET LOCAL app.tenant_schema = '${schemaName}'`),
       sql.query(`
         SELECT
           l.id,
           l.name,
-          COALESCE(s.true_net_sales_millicents, 0)::text AS net_sales_mc,
-          COALESCE(lb.fully_burdened_labor_millicents, 0)::text AS labor_mc,
-          COALESCE(lb.salaried_prorated_millicents, 0)::text AS salaried_mc,
-          COALESCE(inv.food_mc, 0)::text AS food_mc
+          COALESCE(l.vertical, 'RESTAURANT') AS vertical,
+          s.true_net_sales_millicents::text AS net_sales_mc,
+          lb.fully_burdened_labor_millicents::text AS labor_mc,
+          lb.salaried_prorated_millicents::text AS salaried_mc,
+          inv.inv_cnt::int AS inv_cnt,
+          inv.food_mc::text AS food_mc
         FROM "${schemaName}".locations l
         LEFT JOIN LATERAL (
           SELECT true_net_sales_millicents
@@ -115,83 +86,89 @@ async function loadStoresFromTenantSilo(
           LIMIT 1
         ) lb ON TRUE
         LEFT JOIN LATERAL (
-          SELECT COALESCE(SUM(food_subtotal_millicents), 0) AS food_mc
+          SELECT COUNT(*)::int AS inv_cnt, COALESCE(SUM(food_subtotal_millicents), 0) AS food_mc
           FROM "${schemaName}".invoices
-          WHERE location_id = l.id AND invoice_date >= CURRENT_DATE - INTERVAL '30 days'
+          WHERE location_id = l.id
+            AND math_verified = TRUE
+            AND invoice_date >= CURRENT_DATE - INTERVAL '7 days'
         ) inv ON TRUE
         WHERE l.is_active = TRUE
         ORDER BY l.id ASC
       `)
     ]);
 
-    const dbRows = (results[1] ?? []) as Array<{
+    const dbRows = (results[2] ?? []) as Array<{
       id: string;
       name: string;
-      net_sales_mc: string;
-      labor_mc: string;
-      salaried_mc: string;
-      food_mc: string;
+      vertical: string;
+      net_sales_mc: string | null;
+      labor_mc: string | null;
+      salaried_mc: string | null;
+      inv_cnt: number;
+      food_mc: string | null;
     }>;
 
     if (dbRows.length === 0) {
-      if (tenantId === "ten_hbk_canary") {
-        return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
-      }
-      return {
-        source: "new_tenant_empty_silo",
-        schemaName,
-        rows: [
-          {
-            id: `loc_${tenantSlug}_1`,
-            name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
-            netSalesMillicents: 0n,
-            foodPct: "0.0%",
-            laborPct: "0.0%",
-            salariedPayrollMillicents: 0n
-          }
-        ]
-      };
+      return { source: "unsynced_empty_silo", schemaName, rows: [] };
     }
 
     const mapped: StoreSummaryRow[] = dbRows.map((r) => {
-      const sales = BigInt(r.net_sales_mc);
-      const labor = BigInt(r.labor_mc);
-      const food = BigInt(r.food_mc);
-      const laborBps = sales > 0n ? Number((labor * 10000n) / sales) : 0;
-      const foodBps = sales > 0n && food > 0n ? Number((food * 10000n) / sales) : 0;
-      const foodPct =
-        foodBps > 0
-          ? `${(foodBps / 100).toFixed(1)}%`
-          : FOOD_PCT_MAP[r.id] ?? (sales > 0n ? "27.5%" : "0.0%");
+      const sales = r.net_sales_mc !== null ? BigInt(r.net_sales_mc) : null;
+      const labor = r.labor_mc !== null ? BigInt(r.labor_mc) : null;
+      const salaried = r.salaried_mc !== null ? BigInt(r.salaried_mc) : null;
+      const food = r.inv_cnt > 0 && r.food_mc !== null ? BigInt(r.food_mc) : null;
+
+      const kpiResult = computeRestaurantDailyKpisV2({
+        locationId: r.id,
+        businessDate: new Date().toISOString().slice(0, 10),
+        isSynced: sales !== null || labor !== null || food !== null,
+        trueNetSalesMillicents: sales,
+        foodCostMillicents: food,
+        burdenedLaborMillicents: labor,
+        dailyOverheadMillicents: null,
+        totalHoursMicro: null
+      });
+
+      const missingInputs: string[] = [];
+      if (sales === null) missingInputs.push("pos_sales");
+      if (food === null) missingInputs.push("food_cogs");
+      if (labor === null) missingInputs.push("payroll_labor");
+
+      const laborBps =
+        sales !== null && labor !== null ? computeRatioBpsOrNull(labor, sales) : null;
+      const foodBps =
+        sales !== null && food !== null ? computeRatioBpsOrNull(food, sales) : null;
+
+      let dayState: DayDataState;
+      if (sales === null && labor === null && food === null) {
+        dayState = "UNSYNCED";
+      } else if (missingInputs.length > 0) {
+        dayState = "PARTIAL";
+      } else if (sales === 0n) {
+        dayState = "ZERO_ACTIVITY";
+      } else {
+        dayState = "SYNCED";
+      }
+
       return {
         id: r.id,
         name: r.name,
+        vertical: r.vertical === "HOTEL" ? "HOTEL" : "RESTAURANT",
+        dayState,
+        missingInputs,
         netSalesMillicents: sales,
-        foodPct,
-        laborPct: `${(laborBps / 100).toFixed(1)}%`,
-        salariedPayrollMillicents: BigInt(r.salaried_mc)
+        foodPct: formatBpsPercentOrNoData(foodBps),
+        laborPct: formatBpsPercentOrNoData(laborBps),
+        primePct: formatBpsPercentOrNoData(kpiResult.primeCostBps),
+        primeCostBps: kpiResult.primeCostBps,
+        salariedPayrollMillicents: salaried,
+        kpiResult
       };
     });
 
     return { source: "neon_tenant_silo", schemaName, rows: mapped };
   } catch {
-    if (tenantId === "ten_hbk_canary") {
-      return { source: "deterministic_fallback", schemaName, rows: FALLBACK_STORE_DATA };
-    }
-    return {
-      source: "new_tenant_empty_silo",
-      schemaName,
-      rows: [
-        {
-          id: `loc_${tenantSlug}_1`,
-          name: `${tenantSlug} — Main Location (Awaiting POS Sync)`,
-          netSalesMillicents: 0n,
-          foodPct: "0.0%",
-          laborPct: "0.0%",
-          salariedPayrollMillicents: 0n
-        }
-      ]
-    };
+    return { source: "unsynced_empty_silo", schemaName, rows: [] };
   }
 }
 
@@ -199,6 +176,7 @@ async function loadStoresFromTenantSilo(
  * GET /api/dashboard/summary (AUD-036, AUD-095)
  * Dynamically routes every signed-in tenant strictly to its own isolated Neon schema
  * and enforces role-scoped visibility & location-level RLS filtering.
+ * Zero tenant-specific special cases; zero invented default percentages.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const auth = await requireSession(req);
@@ -222,7 +200,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   }
 
   const role = tenantWide ? parsed.data.role : sessionView;
-  const { source, schemaName, rows } = await loadStoresFromTenantSilo(session.tenantId, session.tenantSlug);
+  const { source, schemaName, rows } = await loadStoresFromTenantSilo(session.tenantId);
 
   let allowedSet: Set<string> | null = null;
   if (!tenantWide) {
@@ -242,6 +220,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const base = {
       id: s.id,
       name: s.name,
+      vertical: s.vertical,
+      dayState: s.dayState,
+      missingInputs: s.missingInputs,
       foodPct: s.foodPct
     };
     if (role === "CHEF") {
@@ -249,19 +230,46 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     }
     return {
       ...base,
-      netSalesFormatted: formatMillicentsToUsd(s.netSalesMillicents),
+      netSalesFormatted: formatMillicentsToUsdOrNoData(s.netSalesMillicents),
       laborPct: s.laborPct,
+      primePct: s.primePct,
+      primeCostBps: s.primeCostBps,
       ...(role === "OWNER" || role === "CPA_ADVISOR"
-        ? { salariedPayrollFormatted: formatMillicentsToUsd(s.salariedPayrollMillicents) }
+        ? { salariedPayrollFormatted: formatMillicentsToUsdOrNoData(s.salariedPayrollMillicents) }
         : { salariedPayrollRedactedForGm: true })
     };
   });
+
+  // Server-computed group roll-up summing underlying amounts (never averages percentages in the browser)
+  const rollupKpis =
+    scopedStores.length > 0
+      ? computeRestaurantRollupKpis(scopedStores.map((s) => s.kpiResult))
+      : null;
+
+  const groupRollup =
+    rollupKpis && role !== "CHEF"
+      ? {
+          id: "ALL",
+          name: `All ${scopedStores.length} Locations (Server Roll-Up)`,
+          dayState: rollupKpis.isPartial ? ("PARTIAL" as const) : ("SYNCED" as const),
+          missingInputs: rollupKpis.missingInputs,
+          netSalesFormatted:
+            rollupKpis.syncedOrZeroDays + rollupKpis.partialDays > 0
+              ? formatMillicentsToUsdOrNoData(rollupKpis.totalNetSalesMillicents)
+              : "No data",
+          foodPct: formatBpsPercentOrNoData(rollupKpis.foodCostBps),
+          laborPct: formatBpsPercentOrNoData(rollupKpis.laborCostBps),
+          primePct: formatBpsPercentOrNoData(rollupKpis.primeCostBps),
+          primeCostBps: rollupKpis.primeCostBps
+        }
+      : null;
 
   return NextResponse.json({
     dataSource: source,
     siloSchema: schemaName,
     role,
     visibleLocationCount: stores.length,
+    groupRollup,
     stores
   });
 }
