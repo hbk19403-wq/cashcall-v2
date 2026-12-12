@@ -183,6 +183,11 @@ export const invoices = pgTable(
     s3ObjectKey: text("s3_object_key").notNull(),
     fileSha256: char("file_sha256", { length: 64 }).notNull(),
     status: text("status").notNull(),
+    expenseClassification: text("expense_classification").notNull().default("OPEX"),
+    servicePeriodStart: date("service_period_start"),
+    servicePeriodEnd: date("service_period_end"),
+    opexSubtotalMillicents: bigint("opex_subtotal_millicents", { mode: "bigint" }).notNull().default(0n),
+    capexPipSubtotalMillicents: bigint("capex_pip_subtotal_millicents", { mode: "bigint" }).notNull().default(0n),
     foodSubtotalMillicents: bigint("food_subtotal_millicents", { mode: "bigint" }).notNull().default(0n),
     beverageSubtotalMillicents: bigint("beverage_subtotal_millicents", { mode: "bigint" }).notNull().default(0n),
     paperSubtotalMillicents: bigint("paper_subtotal_millicents", { mode: "bigint" }).notNull().default(0n),
@@ -222,6 +227,7 @@ export const invoiceLines = pgTable(
     rawDescription: text("raw_description").notNull(),
     canonicalSkuId: text("canonical_sku_id"),
     glBucket: text("gl_bucket").notNull(),
+    expenseClassification: text("expense_classification").notNull().default("OPEX"),
     glAccountId: text("gl_account_id"),
     quantityMicro: bigint("quantity_micro", { mode: "bigint" }).notNull(),
     catchWeightMicro: bigint("catch_weight_micro", { mode: "bigint" }),
@@ -1005,6 +1011,66 @@ export const hotelFolios = pgTable(
   ]
 );
 
+export const dailyCostAccruals = pgTable(
+  "daily_cost_accruals",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    businessDate: date("business_date").notNull(),
+    sourceType: text("source_type").notNull(),
+    sourceId: text("source_id").notNull(),
+    cporBucket: text("cpor_bucket").notNull(),
+    expenseClassification: text("expense_classification").notNull(),
+    accruedMillicents: bigint("accrued_millicents", { mode: "bigint" }).notNull(),
+    servicePeriodStart: date("service_period_start").notNull(),
+    servicePeriodEnd: date("service_period_end").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_daily_cost_accruals_key").on(
+      t.locationId,
+      t.sourceType,
+      t.sourceId,
+      t.cporBucket,
+      t.businessDate
+    ),
+    index("idx_daily_cost_accruals_loc_date_bucket").on(t.locationId, t.businessDate, t.cporBucket)
+  ]
+);
+
+export const housekeepingDailyMetrics = pgTable(
+  "housekeeping_daily_metrics",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    businessDate: date("business_date").notNull(),
+    payrollImportSha256: char("payroll_import_sha256", { length: 64 }),
+    workedMinutes: integer("worked_minutes").notNull(),
+    overtimeMinutes: integer("overtime_minutes").notNull().default(0),
+    burdenedLaborMillicents: bigint("burdened_labor_millicents", { mode: "bigint" }).notNull(),
+    checkoutsCount: integer("checkouts_count").notNull().default(0),
+    stayoversCount: integer("stayovers_count").notNull().default(0),
+    targetMinPerCheckout: integer("target_min_per_checkout").notNull().default(30),
+    targetMinPerStayover: integer("target_min_per_stayover").notNull().default(15),
+    alertThresholdMinPerCheckout: integer("alert_threshold_min_per_checkout").notNull().default(35),
+    expectedTotalMinutes: integer("expected_total_minutes").notNull().default(0),
+    varianceMinutes: integer("variance_minutes").notNull().default(0),
+    actualMinPerRoomTenths: integer("actual_min_per_room_tenths"),
+    minPerCheckoutEqTenths: integer("min_per_checkout_eq_tenths"),
+    isOverThreshold: boolean("is_over_threshold").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_housekeeping_metrics_loc_date").on(t.locationId, t.businessDate),
+    index("idx_housekeeping_metrics_loc_date").on(t.locationId, t.businessDate)
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -1053,7 +1119,9 @@ export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
   "pms_import_runs",
   "pms_field_mappings",
   "hotel_daily_night_audits",
-  "hotel_folios"
+  "hotel_folios",
+  "daily_cost_accruals",
+  "housekeeping_daily_metrics"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [
