@@ -73,19 +73,20 @@ export function auditTenantRlsCoverage(combinedTenantSql: string): {
 }
 
 describe("Phase 1: 100% Tenant FORCE RLS Policy Gate & Vertical Schema Conformance", () => {
-  it("enforces ENABLE RLS, FORCE RLS, and >=1 CREATE POLICY on EVERY tenant table (41/41 = 100%)", () => {
+  it("enforces ENABLE RLS, FORCE RLS, and >=1 CREATE POLICY on EVERY tenant table (45/45 = 100%)", () => {
     const { files, combined } = loadAllSqlInDir(TENANT_SQL_DIR);
     expect(files).toContain("0001_tenant_silo_init.sql");
     expect(files).toContain("0002_tenant_rls_hardening.sql");
     expect(files).toContain("0003_hospitality_v2_foundation.sql");
+    expect(files).toContain("0004_hotel_night_audit.sql");
 
     const audit = auditTenantRlsCoverage(combined);
-    expect(audit.tables.length).toBe(41);
+    expect(audit.tables.length).toBe(45);
     expect(audit.missingEnableRls).toEqual([]);
     expect(audit.missingForceRls).toEqual([]);
     expect(audit.missingPolicy).toEqual([]);
 
-    // Keep Stage 1 catalog intact (40 tables) while ALL_TENANT_SILO_TABLE_NAMES tracks all 41
+    // Keep Stage 1 catalog intact (40 tables) while ALL_TENANT_SILO_TABLE_NAMES tracks all 45
     expect(TENANT_SILO_TABLE_NAMES.length).toBe(40);
     expect([...ALL_TENANT_SILO_TABLE_NAMES].sort()).toEqual(audit.tables);
   });

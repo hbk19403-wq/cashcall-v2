@@ -212,6 +212,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/tenant-db/sql/0003_hospitality_v2_foundation.sql"
   );
+  const tenantHotelNightAuditPath = path.resolve(
+    __dirname,
+    "../packages/tenant-db/sql/0004_hotel_night_audit.sql"
+  );
 
   const sql = neon(dbUrl);
 
@@ -268,7 +272,8 @@ async function main(): Promise<void> {
   const tenantFiles = [
     tenantSqlPath,
     ...(fs.existsSync(tenantRlsPath) ? [tenantRlsPath] : []),
-    ...(fs.existsSync(tenantV2FoundationPath) ? [tenantV2FoundationPath] : [])
+    ...(fs.existsSync(tenantV2FoundationPath) ? [tenantV2FoundationPath] : []),
+    ...(fs.existsSync(tenantHotelNightAuditPath) ? [tenantHotelNightAuditPath] : [])
   ];
   for (const tf of tenantFiles) {
     const tenantStatements = splitPostgresStatements(fs.readFileSync(tf, "utf8"));

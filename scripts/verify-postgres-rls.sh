@@ -39,7 +39,8 @@ for SCHEMA in tenant_ten_alpha tenant_ten_bravo; do
   for MIG in \
     packages/tenant-db/sql/0001_tenant_silo_init.sql \
     packages/tenant-db/sql/0002_tenant_rls_hardening.sql \
-    packages/tenant-db/sql/0003_hospitality_v2_foundation.sql
+    packages/tenant-db/sql/0003_hospitality_v2_foundation.sql \
+    packages/tenant-db/sql/0004_hotel_night_audit.sql
   do
     $PSQL <<SQL
 SET search_path TO ${SCHEMA}, public;
@@ -69,8 +70,8 @@ BEGIN
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'tenant_ten_alpha' AND c.relkind = 'r';
 
-  IF v_total < 41 THEN
-    RAISE EXCEPTION 'EXPECTED_AT_LEAST_41_TENANT_TABLES, got %', v_total;
+  IF v_total < 45 THEN
+    RAISE EXCEPTION 'EXPECTED_AT_LEAST_45_TENANT_TABLES, got %', v_total;
   END IF;
 
   SELECT array_agg(c.relname ORDER BY c.relname) INTO v_missing_rls

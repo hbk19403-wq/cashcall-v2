@@ -879,6 +879,132 @@ export const dailyKpiSnapshots = pgTable(
   ]
 );
 
+export const pmsImportRuns = pgTable(
+  "pms_import_runs",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    pmsProvider: text("pms_provider").notNull(),
+    sourceFormat: text("source_format").notNull(),
+    sourceFilename: text("source_filename").notNull(),
+    fileSha256: char("file_sha256", { length: 64 }).notNull(),
+    businessDateStart: date("business_date_start"),
+    businessDateEnd: date("business_date_end"),
+    status: text("status").notNull(),
+    providerReportedTotalMillicents: bigint("provider_reported_total_millicents", { mode: "bigint" }),
+    computedTotalMillicents: bigint("computed_total_millicents", { mode: "bigint" }),
+    reconciliationDiffMillicents: bigint("reconciliation_diff_millicents", { mode: "bigint" }),
+    recordsIngested: integer("records_ingested").notNull().default(0),
+    foliosIngested: integer("folios_ingested").notNull().default(0),
+    rejectionCode: text("rejection_code"),
+    rejectionReason: text("rejection_reason"),
+    payloadShapeJson: jsonb("payload_shape_json").notNull().default({}),
+    importedByUserId: text("imported_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_pms_import_runs_loc_sha256").on(t.locationId, t.fileSha256),
+    index("idx_pms_import_runs_loc_created").on(t.locationId, t.createdAt)
+  ]
+);
+
+export const pmsFieldMappings = pgTable(
+  "pms_field_mappings",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "cascade" }),
+    pmsProvider: text("pms_provider").notNull(),
+    reportKind: text("report_kind").notNull(),
+    mappingJson: jsonb("mapping_json").notNull(),
+    updatedByUserId: text("updated_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [uniqueIndex("uq_pms_field_mappings_loc_prov_kind").on(t.locationId, t.pmsProvider, t.reportKind)]
+);
+
+export const hotelDailyNightAudits = pgTable(
+  "hotel_daily_night_audits",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    importRunId: text("import_run_id")
+      .notNull()
+      .references(() => pmsImportRuns.id, { onDelete: "restrict" }),
+    pmsProvider: text("pms_provider").notNull(),
+    businessDate: date("business_date").notNull(),
+    totalPhysicalRooms: integer("total_physical_rooms").notNull(),
+    outOfOrderRooms: integer("out_of_order_rooms").notNull().default(0),
+    outOfServiceRooms: integer("out_of_service_rooms").notNull().default(0),
+    availableRooms: integer("available_rooms").notNull(),
+    paidOccupiedRooms: integer("paid_occupied_rooms").notNull(),
+    compRooms: integer("comp_rooms").notNull().default(0),
+    houseUseRooms: integer("house_use_rooms").notNull().default(0),
+    checkoutsCount: integer("checkouts_count").notNull().default(0),
+    stayoversCount: integer("stayovers_count").notNull().default(0),
+    arrivalsCount: integer("arrivals_count").notNull().default(0),
+    noShowsCount: integer("no_shows_count").notNull().default(0),
+    roomRevenueMillicents: bigint("room_revenue_millicents", { mode: "bigint" }).notNull(),
+    resortFeesMillicents: bigint("resort_fees_millicents", { mode: "bigint" }).notNull().default(0n),
+    occupancyTaxMillicents: bigint("occupancy_tax_millicents", { mode: "bigint" }).notNull().default(0n),
+    nonRoomRevenueMillicents: bigint("non_room_revenue_millicents", { mode: "bigint" }).notNull().default(0n),
+    totalRevenueMillicents: bigint("total_revenue_millicents", { mode: "bigint" }).notNull(),
+    providerReportedTotalMillicents: bigint("provider_reported_total_millicents", { mode: "bigint" }).notNull(),
+    providerReportedAdrMillicents: bigint("provider_reported_adr_millicents", { mode: "bigint" }),
+    providerReportedRevparMillicents: bigint("provider_reported_revpar_millicents", { mode: "bigint" }),
+    providerReportedOccupancyBps: integer("provider_reported_occupancy_bps"),
+    isLocked: boolean("is_locked").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_hotel_night_audits_loc_date").on(t.locationId, t.businessDate),
+    index("idx_hotel_night_audits_loc_date").on(t.locationId, t.businessDate)
+  ]
+);
+
+export const hotelFolios = pgTable(
+  "hotel_folios",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    importRunId: text("import_run_id")
+      .notNull()
+      .references(() => pmsImportRuns.id, { onDelete: "restrict" }),
+    pmsProvider: text("pms_provider").notNull(),
+    businessDate: date("business_date").notNull(),
+    folioNumber: text("folio_number").notNull(),
+    reservationId: text("reservation_id").notNull(),
+    externalOtaConfirmation: text("external_ota_confirmation"),
+    bookingChannel: text("booking_channel").notNull().default("DIRECT"),
+    guestName: text("guest_name"),
+    checkInDate: date("check_in_date"),
+    checkOutDate: date("check_out_date"),
+    folioStatus: text("folio_status").notNull().default("IN_HOUSE"),
+    paymentMethod: text("payment_method").notNull().default("CARD"),
+    roomChargesMillicents: bigint("room_charges_millicents", { mode: "bigint" }).notNull().default(0n),
+    taxChargesMillicents: bigint("tax_charges_millicents", { mode: "bigint" }).notNull().default(0n),
+    feeChargesMillicents: bigint("fee_charges_millicents", { mode: "bigint" }).notNull().default(0n),
+    otherChargesMillicents: bigint("other_charges_millicents", { mode: "bigint" }).notNull().default(0n),
+    paymentsCollectedMillicents: bigint("payments_collected_millicents", { mode: "bigint" }).notNull().default(0n),
+    balanceMillicents: bigint("balance_millicents", { mode: "bigint" }).notNull().default(0n),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_hotel_folios_loc_prov_num").on(t.locationId, t.pmsProvider, t.folioNumber),
+    index("idx_hotel_folios_loc_date_channel").on(t.locationId, t.businessDate, t.bookingChannel)
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -923,7 +1049,11 @@ export const TENANT_SILO_TABLE_NAMES = [
 ] as const;
 
 export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
-  "daily_kpi_snapshots"
+  "daily_kpi_snapshots",
+  "pms_import_runs",
+  "pms_field_mappings",
+  "hotel_daily_night_audits",
+  "hotel_folios"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [
