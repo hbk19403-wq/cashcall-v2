@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { PAID_PLAN_CODES } from "@cashcall/pricing-config";
 import { hashPassword } from "@cashcall/security-vault";
 import {
   SESSION_TTL_SECONDS,
@@ -39,16 +40,7 @@ const RedeemSchema = z.object({
   restaurantName: z.string().trim().min(2).max(140),
   locationCount: z.coerce.number().int().min(1).max(500).default(1),
   timezone: z.string().trim().min(3).max(64).default("America/New_York"),
-  planCode: z
-    .enum([
-      "CORE_149_ANNUAL",
-      "CORE_169_M2M",
-      "PRO_219_ANNUAL",
-      "PRO_249_M2M",
-      "CPA_119_ANNUAL",
-      "CPA_139_M2M"
-    ])
-    .default("PRO_219_ANNUAL"),
+  planCode: z.enum(PAID_PLAN_CODES).default("PRO_219_ANNUAL"),
   password: z.string().min(12).max(1024)
 });
 

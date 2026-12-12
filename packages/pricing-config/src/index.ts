@@ -1,20 +1,46 @@
 /**
- * Single Source of Truth for CashCall v2 Pricing, Feature Entitlements & Investor Metrics
+ * Single Source of Truth for CashCall v2.0 Pricing, Feature Entitlements & Investor Metrics
  * Reconciles AUD-083, AUD-084, AUD-085, AUD-090, AUD-098 across website, Stripe, contracts, and deck.
+ *
+ * Two-Vertical Competitive Positioning (2026-12-12):
+ *   - Restaurants (Annual / M2M):
+ *       Core $149 / $169, Pro $219 / $249, CPA Wholesale $119 / $139
+ *       (undercuts Restaurant365 / MarginEdge $300-$450+/store)
+ *   - Hotels & Motels, 20-150 keys (Annual / M2M):
+ *       Hotel Core $179 / $199, Hotel Pro $299 / $339, Hotel CPA Wholesale $149 / $169
+ *       (undercuts spec $199/$349-$399 and hotel legacy suites M3/HotelIQ $400-$600+/property)
  */
 
-export type PlanCode =
-  | "TRIAL_30D"
-  | "CORE_149_ANNUAL"
-  | "CORE_169_M2M"
-  | "PRO_219_ANNUAL"
-  | "PRO_249_M2M"
-  | "CPA_119_ANNUAL"
-  | "CPA_139_M2M"
-  | "INTERNAL_CANARY";
+export type PlanVertical = "RESTAURANT" | "HOTEL" | "ALL";
+
+export const PAID_PLAN_CODES = [
+  "CORE_149_ANNUAL",
+  "CORE_169_M2M",
+  "PRO_219_ANNUAL",
+  "PRO_249_M2M",
+  "CPA_119_ANNUAL",
+  "CPA_139_M2M",
+  "HOTEL_CORE_179_ANNUAL",
+  "HOTEL_CORE_199_M2M",
+  "HOTEL_PRO_299_ANNUAL",
+  "HOTEL_PRO_339_M2M",
+  "HOTEL_CPA_149_ANNUAL",
+  "HOTEL_CPA_169_M2M"
+] as const;
+
+export type PaidPlanCode = (typeof PAID_PLAN_CODES)[number];
+
+export const ALL_PLAN_CODES = [
+  "TRIAL_30D",
+  ...PAID_PLAN_CODES,
+  "INTERNAL_CANARY"
+] as const;
+
+export type PlanCode = (typeof ALL_PLAN_CODES)[number];
 
 export interface PlanDefinition {
   readonly code: PlanCode;
+  readonly vertical: PlanVertical;
   readonly displayName: string;
   readonly tier: "CORE" | "PRO" | "CPA" | "TRIAL" | "INTERNAL";
   readonly billingInterval: "ANNUAL" | "MONTHLY";
@@ -23,6 +49,7 @@ export interface PlanDefinition {
   readonly onboardingFeeUsd: number;
   readonly onboardingFeeWaived: boolean;
   readonly ocrMonthlyCapPerLocation: number;
+  readonly unitLabel: "location" | "property";
   readonly entitlements: {
     readonly isolatedTenantDbAndKms: true;
     readonly posAndPayrollSync: true; // AUD-085: NEVER paywalled! Included on every plan.
@@ -38,6 +65,10 @@ export interface PlanDefinition {
     readonly seasonalForecasting: boolean;
     readonly dualControlApApprovals: boolean;
     readonly multiTenantCpaConsole: boolean;
+    readonly pmsNightAuditSync: boolean;
+    readonly otaPayoutReconciliation: boolean;
+    readonly housekeepingLaborAndUtilityCpor: boolean;
+    readonly readOnlyCpaAndLenderExports: boolean;
   };
 }
 
@@ -46,6 +77,7 @@ const USD = 100_000n;
 export const PLANS: Record<PlanCode, PlanDefinition> = {
   TRIAL_30D: {
     code: "TRIAL_30D",
+    vertical: "ALL",
     displayName: "30-Day Guided Trial",
     tier: "TRIAL",
     billingInterval: "MONTHLY",
@@ -54,6 +86,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 0,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 200,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -68,12 +101,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: false,
-      multiTenantCpaConsole: false
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
     }
   },
   CORE_149_ANNUAL: {
     code: "CORE_149_ANNUAL",
-    displayName: "Core (Annual)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant Core (Annual)",
     tier: "CORE",
     billingInterval: "ANNUAL",
     monthlyPriceUsd: 149,
@@ -81,6 +119,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -95,12 +134,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: false,
       seasonalForecasting: false,
       dualControlApApprovals: false,
-      multiTenantCpaConsole: false
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: false
     }
   },
   CORE_169_M2M: {
     code: "CORE_169_M2M",
-    displayName: "Core (Month-to-Month)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant Core (Month-to-Month)",
     tier: "CORE",
     billingInterval: "MONTHLY",
     monthlyPriceUsd: 169,
@@ -108,6 +152,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: false,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -122,12 +167,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: false,
       seasonalForecasting: false,
       dualControlApApprovals: false,
-      multiTenantCpaConsole: false
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: false
     }
   },
   PRO_219_ANNUAL: {
     code: "PRO_219_ANNUAL",
-    displayName: "Pro (Annual)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant Pro (Annual)",
     tier: "PRO",
     billingInterval: "ANNUAL",
     monthlyPriceUsd: 219,
@@ -135,6 +185,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -149,12 +200,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: true,
-      multiTenantCpaConsole: false
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: true
     }
   },
   PRO_249_M2M: {
     code: "PRO_249_M2M",
-    displayName: "Pro (Month-to-Month)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant Pro (Month-to-Month)",
     tier: "PRO",
     billingInterval: "MONTHLY",
     monthlyPriceUsd: 249,
@@ -162,6 +218,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: false,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -176,12 +233,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: true,
-      multiTenantCpaConsole: false
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: true
     }
   },
   CPA_119_ANNUAL: {
     code: "CPA_119_ANNUAL",
-    displayName: "CPA Partner Wholesale (Annual)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant CPA Partner Wholesale (Annual)",
     tier: "CPA",
     billingInterval: "ANNUAL",
     monthlyPriceUsd: 119,
@@ -189,6 +251,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -203,12 +266,17 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: true,
-      multiTenantCpaConsole: true
+      multiTenantCpaConsole: true,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: true
     }
   },
   CPA_139_M2M: {
     code: "CPA_139_M2M",
-    displayName: "CPA Partner Wholesale (M2M)",
+    vertical: "RESTAURANT",
+    displayName: "Restaurant CPA Partner Wholesale (M2M)",
     tier: "CPA",
     billingInterval: "MONTHLY",
     monthlyPriceUsd: 139,
@@ -216,6 +284,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 199,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 500,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -230,12 +299,215 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: true,
-      multiTenantCpaConsole: true
+      multiTenantCpaConsole: true,
+      pmsNightAuditSync: false,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: true
+    }
+  },
+  HOTEL_CORE_179_ANNUAL: {
+    code: "HOTEL_CORE_179_ANNUAL",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel Core (Annual)",
+    tier: "CORE",
+    billingInterval: "ANNUAL",
+    monthlyPriceUsd: 179,
+    monthlyPriceMillicents: 179n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: true,
+    ocrMonthlyCapPerLocation: 500,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: false,
+      regionalKAnonPeerBenchmarks: false,
+      shortPayCreditMemoRecovery: false,
+      multiStoreRollupAndLeaderboard: false,
+      seasonalForecasting: false,
+      dualControlApApprovals: false,
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: false
+    }
+  },
+  HOTEL_CORE_199_M2M: {
+    code: "HOTEL_CORE_199_M2M",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel Core (Month-to-Month)",
+    tier: "CORE",
+    billingInterval: "MONTHLY",
+    monthlyPriceUsd: 199,
+    monthlyPriceMillicents: 199n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: false,
+    ocrMonthlyCapPerLocation: 500,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: false,
+      regionalKAnonPeerBenchmarks: false,
+      shortPayCreditMemoRecovery: false,
+      multiStoreRollupAndLeaderboard: false,
+      seasonalForecasting: false,
+      dualControlApApprovals: false,
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: false,
+      housekeepingLaborAndUtilityCpor: false,
+      readOnlyCpaAndLenderExports: false
+    }
+  },
+  HOTEL_PRO_299_ANNUAL: {
+    code: "HOTEL_PRO_299_ANNUAL",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel Pro (Annual)",
+    tier: "PRO",
+    billingInterval: "ANNUAL",
+    monthlyPriceUsd: 299,
+    monthlyPriceMillicents: 299n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: true,
+    ocrMonthlyCapPerLocation: 750,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: true,
+      regionalKAnonPeerBenchmarks: true,
+      shortPayCreditMemoRecovery: true,
+      multiStoreRollupAndLeaderboard: true,
+      seasonalForecasting: true,
+      dualControlApApprovals: true,
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
+    }
+  },
+  HOTEL_PRO_339_M2M: {
+    code: "HOTEL_PRO_339_M2M",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel Pro (Month-to-Month)",
+    tier: "PRO",
+    billingInterval: "MONTHLY",
+    monthlyPriceUsd: 339,
+    monthlyPriceMillicents: 339n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: false,
+    ocrMonthlyCapPerLocation: 750,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: true,
+      regionalKAnonPeerBenchmarks: true,
+      shortPayCreditMemoRecovery: true,
+      multiStoreRollupAndLeaderboard: true,
+      seasonalForecasting: true,
+      dualControlApApprovals: true,
+      multiTenantCpaConsole: false,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
+    }
+  },
+  HOTEL_CPA_149_ANNUAL: {
+    code: "HOTEL_CPA_149_ANNUAL",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel CPA Wholesale (Annual)",
+    tier: "CPA",
+    billingInterval: "ANNUAL",
+    monthlyPriceUsd: 149,
+    monthlyPriceMillicents: 149n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: true,
+    ocrMonthlyCapPerLocation: 750,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: true,
+      regionalKAnonPeerBenchmarks: true,
+      shortPayCreditMemoRecovery: true,
+      multiStoreRollupAndLeaderboard: true,
+      seasonalForecasting: true,
+      dualControlApApprovals: true,
+      multiTenantCpaConsole: true,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
+    }
+  },
+  HOTEL_CPA_169_M2M: {
+    code: "HOTEL_CPA_169_M2M",
+    vertical: "HOTEL",
+    displayName: "Hotel & Motel CPA Wholesale (M2M)",
+    tier: "CPA",
+    billingInterval: "MONTHLY",
+    monthlyPriceUsd: 169,
+    monthlyPriceMillicents: 169n * USD,
+    onboardingFeeUsd: 199,
+    onboardingFeeWaived: true,
+    ocrMonthlyCapPerLocation: 750,
+    unitLabel: "property",
+    entitlements: {
+      isolatedTenantDbAndKms: true,
+      posAndPayrollSync: true,
+      unlimitedVerifiedOcr: true,
+      twoWayQboXeroSync: true,
+      dailyWhatsappBrief: true,
+      vendorDisputeEmails: true,
+      freeGpoRebateEnrollment: true,
+      keyItemInventoryCogs: true,
+      regionalKAnonPeerBenchmarks: true,
+      shortPayCreditMemoRecovery: true,
+      multiStoreRollupAndLeaderboard: true,
+      seasonalForecasting: true,
+      dualControlApApprovals: true,
+      multiTenantCpaConsole: true,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
     }
   },
   INTERNAL_CANARY: {
     code: "INTERNAL_CANARY",
-    displayName: "Internal Canary (HBK Group)",
+    vertical: "ALL",
+    displayName: "Internal Canary (Founder Properties)",
     tier: "INTERNAL",
     billingInterval: "ANNUAL",
     monthlyPriceUsd: 0,
@@ -243,6 +515,7 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
     onboardingFeeUsd: 0,
     onboardingFeeWaived: true,
     ocrMonthlyCapPerLocation: 2000,
+    unitLabel: "location",
     entitlements: {
       isolatedTenantDbAndKms: true,
       posAndPayrollSync: true,
@@ -257,10 +530,22 @@ export const PLANS: Record<PlanCode, PlanDefinition> = {
       multiStoreRollupAndLeaderboard: true,
       seasonalForecasting: true,
       dualControlApApprovals: true,
-      multiTenantCpaConsole: true
+      multiTenantCpaConsole: true,
+      pmsNightAuditSync: true,
+      otaPayoutReconciliation: true,
+      housekeepingLaborAndUtilityCpor: true,
+      readOnlyCpaAndLenderExports: true
     }
   }
 };
+
+export function getPaidPlansByVertical(
+  vertical: "RESTAURANT" | "HOTEL"
+): PlanDefinition[] {
+  return PAID_PLAN_CODES.map((code) => PLANS[code]).filter(
+    (plan) => plan.vertical === vertical
+  );
+}
 
 export function canConnectPos(planCode: PlanCode): boolean {
   return PLANS[planCode].entitlements.posAndPayrollSync;

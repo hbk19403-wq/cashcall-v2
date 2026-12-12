@@ -13,27 +13,17 @@
  */
 
 import { URLSearchParams } from "node:url";
-import { PLANS, type PlanCode } from "@cashcall/pricing-config";
+import {
+  PAID_PLAN_CODES,
+  PLANS,
+  type PaidPlanCode,
+  type PlanCode
+} from "@cashcall/pricing-config";
 
 const STRIPE_API_BASE = "https://api.stripe.com/v1";
 const STRIPE_API_VERSION = "2024-06-20";
 
-export type PaidPlanCode =
-  | "CORE_149_ANNUAL"
-  | "CORE_169_M2M"
-  | "PRO_219_ANNUAL"
-  | "PRO_249_M2M"
-  | "CPA_119_ANNUAL"
-  | "CPA_139_M2M";
-
-export const PAID_PLAN_CODES: readonly PaidPlanCode[] = [
-  "CORE_149_ANNUAL",
-  "CORE_169_M2M",
-  "PRO_219_ANNUAL",
-  "PRO_249_M2M",
-  "CPA_119_ANNUAL",
-  "CPA_139_M2M"
-] as const;
+export { PAID_PLAN_CODES, type PaidPlanCode };
 
 export function isPaidPlanCode(code: string | null | undefined): code is PaidPlanCode {
   return typeof code === "string" && (PAID_PLAN_CODES as readonly string[]).includes(code);

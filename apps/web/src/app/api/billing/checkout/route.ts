@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { PLANS } from "@cashcall/pricing-config";
+import { PAID_PLAN_CODES, PLANS } from "@cashcall/pricing-config";
 import { clientIp, getControlDb, requireSession, writeAuditEvent } from "../../../../lib/server-auth";
 import { buildRateLimitDeniedResponse, checkRateLimit } from "../../../../lib/rate-limit";
 import {
@@ -15,14 +15,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const CheckoutRequestSchema = z.object({
-  planCode: z.enum([
-    "CORE_149_ANNUAL",
-    "CORE_169_M2M",
-    "PRO_219_ANNUAL",
-    "PRO_249_M2M",
-    "CPA_119_ANNUAL",
-    "CPA_139_M2M"
-  ]),
+  planCode: z.enum(PAID_PLAN_CODES),
   locationCount: z.coerce.number().int().min(1).max(500).default(1),
   includeTrial: z.boolean().default(true)
 });

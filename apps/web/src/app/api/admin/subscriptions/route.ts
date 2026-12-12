@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { PLANS, type PlanCode } from "@cashcall/pricing-config";
+import { ALL_PLAN_CODES, PLANS, type PlanCode } from "@cashcall/pricing-config";
 import { requireSuperAdminApi } from "../../../../lib/admin-guard";
 import { writeAuditEvent } from "../../../../lib/server-auth";
 import {
@@ -12,16 +12,7 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const VALID_PLANS = [
-  "TRIAL_30D",
-  "CORE_149_ANNUAL",
-  "CORE_169_M2M",
-  "PRO_219_ANNUAL",
-  "PRO_249_M2M",
-  "CPA_119_ANNUAL",
-  "CPA_139_M2M",
-  "INTERNAL_CANARY"
-] as const;
+const VALID_PLANS = ALL_PLAN_CODES;
 
 const PatchSubscriptionSchema = z.discriminatedUnion("action", [
   z.object({

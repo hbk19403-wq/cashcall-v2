@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { formatMillicentsToUsd } from "@cashcall/domain-money";
 import {
+  PAID_PLAN_CODES,
   PLANS,
   calculateOnboardingFeeMillicents,
   canConnectPos,
@@ -9,14 +10,7 @@ import {
 } from "@cashcall/pricing-config";
 
 const CheckoutPreviewSchema = z.object({
-  planCode: z.enum([
-    "CORE_149_ANNUAL",
-    "CORE_169_M2M",
-    "PRO_219_ANNUAL",
-    "PRO_249_M2M",
-    "CPA_119_ANNUAL",
-    "CPA_139_M2M"
-  ]),
+  planCode: z.enum(PAID_PLAN_CODES),
   locationCount: z.number().int().min(1).max(200)
 });
 

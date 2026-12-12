@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { PAID_PLAN_CODES, PLANS } from "@cashcall/pricing-config";
 
 interface SubscriptionView {
   readonly stripeConfigured: boolean;
@@ -31,14 +32,15 @@ interface SubscriptionView {
   readonly canManageBilling: boolean;
 }
 
-const PLAN_OPTIONS = [
-  { code: "CORE_149_ANNUAL", label: "Core — $149/loc/mo (Annual, Onboarding Waived)" },
-  { code: "CORE_169_M2M", label: "Core — $169/loc/mo (Month-to-Month)" },
-  { code: "PRO_219_ANNUAL", label: "Pro — $219/loc/mo (Annual, Onboarding Waived)" },
-  { code: "PRO_249_M2M", label: "Pro — $249/loc/mo (Month-to-Month)" },
-  { code: "CPA_119_ANNUAL", label: "CPA Partner Wholesale — $119/loc/mo (Annual)" },
-  { code: "CPA_139_M2M", label: "CPA Partner Wholesale — $139/loc/mo (M2M)" }
-] as const;
+const PLAN_OPTIONS = PAID_PLAN_CODES.map((code) => {
+  const p = PLANS[code];
+  const unit = p.unitLabel === "property" ? "property" : "loc";
+  const suffix = p.onboardingFeeWaived ? ", Onboarding Waived" : "";
+  return {
+    code,
+    label: `${p.displayName} — $${p.monthlyPriceUsd}/${unit}/mo${suffix}`
+  };
+});
 
 export function BillingCheckoutPreview() {
   const [sub, setSub] = useState<SubscriptionView | null>(null);
