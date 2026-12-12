@@ -1,6 +1,6 @@
 # CashCall v2.0 — Two-Vertical Hospitality Platform Plan (Restaurants + Hotels & Motels)
 
-**Document Status:** Phase 1 Active — Founder Decisions Locked (2026-12-12)
+**Document Status:** Phase 1 Complete (Verified Locally — Awaiting 2 Real PMS Sample Files before Phase 2)
 **Repository Baseline Commit:** `d09e9f8` (`main`, 2026-12-12)
 **Author:** Principal Engineering Review
 
@@ -121,16 +121,16 @@ All existing checks were executed directly against the repository before making 
 - Baseline `typecheck`, `lint`, `test` (`23/23`, `84/84`), `build:web`, and `apps/mobile typecheck` recorded green.
 - Plan written to `docs/hospitality-v2-plan.md`. **Stop here for owner decisions & go-ahead.**
 
-### Phase 1: Vertical-Aware Foundation, Formula Engine & Real Postgres RLS Gate
-- **Schema (`packages/tenant-db/sql/0003_hospitality_v2_foundation.sql`):**
-  - Add to `locations`: `vertical TEXT NOT NULL DEFAULT 'RESTAURANT' CHECK (vertical IN ('RESTAURANT', 'HOTEL'))`, `business_day_cutoff_local TIME NOT NULL DEFAULT '04:00:00'`, `total_rooms INTEGER`, `night_audit_local_time TIME`, `franchise_flag TEXT`, `comp_rooms_in_occupancy BOOLEAN NOT NULL DEFAULT FALSE`, `include_resort_fees_in_room_rev BOOLEAN NOT NULL DEFAULT FALSE`, `housekeeping_target_min_checkout INTEGER DEFAULT 30`, `housekeeping_target_min_stayover INTEGER DEFAULT 15`.
-  - Enable + `FORCE ROW LEVEL SECURITY` + policies on **all remaining 23 tenant tables** (100% RLS coverage).
-  - Add `daily_kpi_snapshots` table storing day state (`SYNCED`, `ZERO_ACTIVITY`, `CLOSED`, `UNSYNCED`, `PARTIAL`), missing input tags, and server-computed KPIs.
-- **Formulas (`packages/domain-money` & `packages/domain-accounting`):**
-  - Add `divRoundHalfEven`, `computeRatioBpsOrNull`, `millicentsToCentsHalfEven`.
-  - Add pure hotel KPI module (`computeHotelDailyKpis`, `computeHotelRollupKpis`, `accrueOverServicePeriod`, `computeHousekeepingMinutesPerRoom`) alongside existing restaurant formulas, enforcing `null` on zero denominator and `PARTIAL` flags on missing inputs.
-- **Security & Honesty Cleanup:** Remove all `"zero-knowledge"` copy (7 files) and tenant special-cases (`ten_hbk_canary` / `tnt_hbk` branches in app code).
-- **Acceptance:** Property-based `fast-check` tests on half-even money & ratio primitives; hand-reconciled worked examples for every restaurant & hotel formula; real PostgreSQL two-tenant RLS CI test + static DDL policy guard asserting every tenant table has `FORCE RLS` + policy.
+### Phase 1: Vertical-Aware Foundation, Formula Engine & Real Postgres RLS Gate *(Completed 2026-12-12)*
+- **Completed Commits:**
+  - `6d2c5d7`: Locked Phase 0 plan and all 6 founder decisions.
+  - `6bfec9b`: Added pure BigInt round half-even & null-safe ratio primitives (`@cashcall/domain-money`) + 5,000-run `fast-check` property tests (`tests/phase1/money-half-even.test.ts`).
+  - `6d95bb0`: Added unified two-vertical formula engine (`@cashcall/domain-accounting`: all 5 hotel KPIs + operating/post-OTA Net RevPAR bridge, housekeeping minutes/room, service-period utility/payroll accruals, restaurant v2 voids & connector flags, sum-based roll-ups) + hand-reconciled worked-example tests (`tests/phase1/hospitality-formulas.test.ts`).
+  - `7c5669e`: Added `0003_hospitality_v2_foundation.sql` (`locations.vertical`, hotel attributes, `daily_kpi_snapshots`, 100% `FORCE RLS` across 41/41 tenant tables), `0008_hospitality_v2_plans.sql`, `scripts/verify-postgres-rls.sh`, Postgres 16 CI job in `docs/ci.github-actions.yml`, and static DDL policy CI gate (`tests/phase1/rls-enforcement.test.ts`).
+  - `66a9f3a`: Added separate competitive Restaurant (`$149/$219/$119` Annual) and Hotel & Motel (`$179/$299/$149` Annual) pricing tiers in `@cashcall/pricing-config`, wired Stripe/billing routes to one single source of truth, updated `/pricing`, and added `tests/phase1/pricing-verticals.test.ts`.
+  - `10fabef`: Scrubbed all user-facing `"Zero-Knowledge"` / `"ZK Vault"` copy across web & mobile, removed `ten_hbk_canary` special-cases, invented default percentages (`26.4%`/`28.0%`/`14.97%`/`27.5%`/`$6,420`), and browser-side dashboard math, fixed `JOIN tenant_memberships` cron SQL bug, labeled FinTech Bill Pay as Roadmap/Hooks-Only, and added `tests/phase1/honesty-and-no-estimates.test.ts`.
+- **Remaining Unverified Item (requires live PostgreSQL 16 / Docker):** `scripts/verify-postgres-rls.sh` passed `bash -n` syntax validation and static DDL verification, but could not be executed live on this machine because neither `psql` nor `docker` is installed locally; run it against `postgres:16-alpine` or in GitHub Actions CI before deploying migrations.
+- **Open Blocker for Phase 2:** Supply 2 real anonymized PMS night-audit export files (CSV/PDF) so Phase 2 builds against real formats rather than invented schemas.
 
 ### Phase 2: Hotel Night-Audit Ingestion (CSV & PDF File-First Connector Interface)
 - **Schema (`0004_hotel_night_audit.sql`):** `pms_import_runs` (idempotent on `file_sha256`, stores `provider_reported_total` and `computed_total`, fails & writes nothing on mismatch), `pms_field_mappings` (per-PMS saved column map), `hotel_daily_night_audits` (rooms total/OOO/available/occupied/comp/house-use, room revenue, occupancy tax, resort fees, non-room revenue, check-outs, stayovers, folios summary), `hotel_folios` (for Phase 4 OTA matching). All with `FORCE RLS`.

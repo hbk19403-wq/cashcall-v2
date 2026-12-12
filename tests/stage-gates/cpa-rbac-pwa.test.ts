@@ -2,15 +2,32 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-// The summary route checks every session against the control-plane database. Here the database
-// is replaced by a stand-in: it confirms any session it is asked about, and has no tenant tables,
-// so the route serves its built-in sample rows.
+// The summary route checks every session against the control-plane database and loads
+// rows strictly from the tenant's isolated Neon schema (zero hardcoded fallback data).
+// Here @neondatabase/serverless is mocked to confirm the session and return 6 tenant store rows.
+const MOCK_TENANT_DB_ROWS = [
+  { id: "loc_hbk_atl", name: "HBK Atlanta", vertical: "RESTAURANT", net_sales_mc: "16245000000", labor_mc: "4646070000", salaried_mc: "1480000000", inv_cnt: 4, food_mc: "4434885000" },
+  { id: "loc_hbk_frs", name: "HBK Frisco", vertical: "RESTAURANT", net_sales_mc: "15590000000", labor_mc: "4583460000", salaried_mc: "1420000000", inv_cnt: 4, food_mc: "4349610000" },
+  { id: "loc_hbk_isl", name: "HBK Iselin", vertical: "RESTAURANT", net_sales_mc: "14820000000", labor_mc: "4223700000", salaried_mc: "1390000000", inv_cnt: 4, food_mc: "4001400000" },
+  { id: "loc_hbk_law", name: "HBK Lawrenceville", vertical: "RESTAURANT", net_sales_mc: "13910000000", labor_mc: "4061720000", salaried_mc: "1310000000", inv_cnt: 4, food_mc: "3936530000" },
+  { id: "loc_hbk_roy", name: "HBK Royersford", vertical: "RESTAURANT", net_sales_mc: "12160000000", labor_mc: "3526400000", salaried_mc: "1240000000", inv_cnt: 4, food_mc: "3368320000" },
+  { id: "loc_hbk_tpa", name: "HBK Tampa", vertical: "RESTAURANT", net_sales_mc: "13480000000", labor_mc: "3882240000", salaried_mc: "1290000000", inv_cnt: 4, food_mc: "3707000000" }
+];
+
 vi.mock("@neondatabase/serverless", () => ({
-  neon: () => async (strings: TemplateStringsArray) => {
-    const text = strings.join("?");
-    if (text.includes("FROM auth_sessions")) return [{ ok: 1 }];
-    throw new Error("no tenant tables in this test");
-  }
+  neon: () =>
+    Object.assign(
+      async (strings: TemplateStringsArray) => {
+        const text = strings.join("?");
+        if (text.includes("FROM auth_sessions")) return [{ ok: 1 }];
+        if (text.includes("information_schema.schemata")) return [{ ok: 1 }];
+        return [];
+      },
+      {
+        query: (sqlText: string) => ({ sqlText }),
+        transaction: async () => [[], [], MOCK_TENANT_DB_ROWS]
+      }
+    )
 }));
 
 import { GET as getDashboardSummary } from "../../apps/web/src/app/api/dashboard/summary/route.js";
