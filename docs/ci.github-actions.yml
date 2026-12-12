@@ -35,5 +35,34 @@ jobs:
         run: npm run verify:stage-6
       - name: Stage 7 — 1,000-Settlement Embedded AP Double-Entry Ledger
         run: npm run verify:stage-7
+      - name: Phase 1 — Hospitality v2 Formulas, Pricing, Honesty & Static RLS Gate
+        run: npx vitest run tests/phase1
       - name: Next.js Production Build
         run: npm run build:web
+
+  verify-postgres-rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: cashcall_ci_password
+          POSTGRES_DB: cashcall_rls_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real PostgreSQL 16 Two-Tenant & Intra-Tenant FORCE RLS Breach Verification
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: cashcall_ci_password
+          PGDATABASE: cashcall_rls_test
+        run: bash scripts/verify-postgres-rls.sh

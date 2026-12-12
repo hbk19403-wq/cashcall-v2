@@ -51,6 +51,16 @@ export const locations = pgTable("locations", {
   ocrAutoPostMinConfidenceBps: integer("ocr_auto_post_min_confidence_bps").notNull().default(9700),
   qboClassId: text("qbo_class_id"),
   qboDepartmentId: text("qbo_department_id"),
+  vertical: text("vertical").notNull().default("RESTAURANT"),
+  businessDayCutoffLocal: time("business_day_cutoff_local").notNull().default("04:00:00"),
+  totalRooms: integer("total_rooms"),
+  nightAuditLocalTime: time("night_audit_local_time").notNull().default("03:00:00"),
+  franchiseFlag: text("franchise_flag"),
+  compRoomsInOccupancy: boolean("comp_rooms_in_occupancy").notNull().default(false),
+  houseUseReducesAvailable: boolean("house_use_reduces_available").notNull().default(false),
+  includeResortFeesInRoomRev: boolean("include_resort_fees_in_room_rev").notNull().default(false),
+  housekeepingTargetMinCheckout: integer("housekeeping_target_min_checkout").notNull().default(30),
+  housekeepingTargetMinStayover: integer("housekeeping_target_min_stayover").notNull().default(15),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
@@ -823,6 +833,52 @@ export const netTermsFinancingOffers = pgTable("net_terms_financing_offers", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });
 
+export const dailyKpiSnapshots = pgTable(
+  "daily_kpi_snapshots",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    vertical: text("vertical").notNull(),
+    businessDate: date("business_date").notNull(),
+    dayState: text("day_state").notNull(),
+    missingInputs: text("missing_inputs").array().notNull().default([]),
+    optionalMissingInputs: text("optional_missing_inputs").array().notNull().default([]),
+    trueNetSalesMillicents: bigint("true_net_sales_millicents", { mode: "bigint" }),
+    foodCostMillicents: bigint("food_cost_millicents", { mode: "bigint" }),
+    burdenedLaborMillicents: bigint("burdened_labor_millicents", { mode: "bigint" }),
+    dailyOverheadMillicents: bigint("daily_overhead_millicents", { mode: "bigint" }),
+    primeCostMillicents: bigint("prime_cost_millicents", { mode: "bigint" }),
+    operatingProfitMillicents: bigint("operating_profit_millicents", { mode: "bigint" }),
+    foodCostBps: integer("food_cost_bps"),
+    rolling7dFoodCostBps: integer("rolling_7d_food_cost_bps"),
+    laborCostBps: integer("labor_cost_bps"),
+    primeCostBps: integer("prime_cost_bps"),
+    operatingMarginBps: integer("operating_margin_bps"),
+    spmhMillicents: bigint("spmh_millicents", { mode: "bigint" }),
+    totalPhysicalRooms: integer("total_physical_rooms"),
+    outOfOrderRooms: integer("out_of_order_rooms"),
+    availableRooms: integer("available_rooms"),
+    occupiedRooms: integer("occupied_rooms"),
+    effectiveRoomRevenueMillicents: bigint("effective_room_revenue_millicents", { mode: "bigint" }),
+    totalCporCostMillicents: bigint("total_cpor_cost_millicents", { mode: "bigint" }),
+    accruedOtaCommissionsMillicents: bigint("accrued_ota_commissions_millicents", { mode: "bigint" }),
+    occupancyBps: integer("occupancy_bps"),
+    adrMillicents: bigint("adr_millicents", { mode: "bigint" }),
+    revparMillicents: bigint("revpar_millicents", { mode: "bigint" }),
+    cporMillicents: bigint("cpor_millicents", { mode: "bigint" }),
+    netRevparOperatingMillicents: bigint("net_revpar_operating_millicents", { mode: "bigint" }),
+    netRevparPostOtaMillicents: bigint("net_revpar_post_ota_millicents", { mode: "bigint" }),
+    policySnapshotJson: jsonb("policy_snapshot_json").notNull().default({}),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_daily_kpi_snapshots_loc_date").on(t.locationId, t.businessDate),
+    index("idx_daily_kpi_snapshots_loc_date").on(t.locationId, t.businessDate)
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -864,4 +920,13 @@ export const TENANT_SILO_TABLE_NAMES = [
   "ap_payments",
   "ap_payment_ledger_entries",
   "net_terms_financing_offers"
+] as const;
+
+export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
+  "daily_kpi_snapshots"
+] as const;
+
+export const ALL_TENANT_SILO_TABLE_NAMES = [
+  ...TENANT_SILO_TABLE_NAMES,
+  ...HOSPITALITY_V2_TENANT_TABLE_NAMES
 ] as const;

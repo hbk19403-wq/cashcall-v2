@@ -196,6 +196,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0007_sales_crm_contacts.sql"
   );
+  const hospitalityPlansSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0008_hospitality_v2_plans.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -203,6 +207,10 @@ async function main(): Promise<void> {
   const tenantRlsPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0002_tenant_rls_hardening.sql"
+  );
+  const tenantV2FoundationPath = path.resolve(
+    __dirname,
+    "../packages/tenant-db/sql/0003_hospitality_v2_foundation.sql"
   );
 
   const sql = neon(dbUrl);
@@ -248,10 +256,20 @@ async function main(): Promise<void> {
       await sql.query(stmt);
     }
   }
+  if (fs.existsSync(hospitalityPlansSqlPath)) {
+    const hpStatements = splitPostgresStatements(fs.readFileSync(hospitalityPlansSqlPath, "utf8"));
+    for (const stmt of hpStatements) {
+      await sql.query(stmt);
+    }
+  }
 
-  // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 40 tables, indexes, 17 FORCE RLS & triggers
+  // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 41 tables, indexes, 100% FORCE RLS & triggers
   await sql.query("CREATE SCHEMA IF NOT EXISTS tenant_hbk");
-  const tenantFiles = [tenantSqlPath, ...(fs.existsSync(tenantRlsPath) ? [tenantRlsPath] : [])];
+  const tenantFiles = [
+    tenantSqlPath,
+    ...(fs.existsSync(tenantRlsPath) ? [tenantRlsPath] : []),
+    ...(fs.existsSync(tenantV2FoundationPath) ? [tenantV2FoundationPath] : [])
+  ];
   for (const tf of tenantFiles) {
     const tenantStatements = splitPostgresStatements(fs.readFileSync(tf, "utf8"));
     for (const stmt of tenantStatements) {
@@ -269,10 +287,15 @@ async function main(): Promise<void> {
     }
   }
 
-  // Pin search_path on tenant_hbk PL/pgSQL trigger functions so inserts from any session resolve tenant_hbk.accounting_periods
+  // Pin search_path on tenant_hbk PL/pgSQL trigger & RLS functions so inserts from any session resolve locally
   await sql.query(
     "ALTER FUNCTION tenant_hbk.enforce_open_accounting_period() SET search_path = tenant_hbk, public"
   );
+  await sql
+    .query(
+      "ALTER FUNCTION tenant_hbk.app_is_authorized_tenant_session() SET search_path = tenant_hbk, public"
+    )
+    .catch(() => null);
   await sql.query(
     "ALTER FUNCTION tenant_hbk.app_can_access_location(TEXT) SET search_path = tenant_hbk, public"
   );

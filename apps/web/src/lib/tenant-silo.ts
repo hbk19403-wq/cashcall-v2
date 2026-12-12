@@ -156,7 +156,11 @@ function locateTenantSqlFiles(): string[] {
   ];
   for (const dir of candidates) {
     if (fs.existsSync(dir)) {
-      return ["0001_tenant_silo_init.sql", "0002_tenant_rls_hardening.sql"]
+      return [
+        "0001_tenant_silo_init.sql",
+        "0002_tenant_rls_hardening.sql",
+        "0003_hospitality_v2_foundation.sql"
+      ]
         .map((f) => path.join(dir, f))
         .filter((p) => fs.existsSync(p));
     }
@@ -197,9 +201,12 @@ export async function provisionTenantSiloSchema(params: {
     }
   }
 
-  // Pin search_path on per-tenant PL/pgSQL functions so cross-session triggers resolve locally
+  // Pin search_path on per-tenant PL/pgSQL functions so cross-session triggers & RLS resolve locally
   await sql
     .query(`ALTER FUNCTION "${schemaName}".enforce_open_accounting_period() SET search_path = "${schemaName}", public`)
+    .catch(() => null);
+  await sql
+    .query(`ALTER FUNCTION "${schemaName}".app_is_authorized_tenant_session() SET search_path = "${schemaName}", public`)
     .catch(() => null);
   await sql
     .query(`ALTER FUNCTION "${schemaName}".app_can_access_location(TEXT) SET search_path = "${schemaName}", public`)
