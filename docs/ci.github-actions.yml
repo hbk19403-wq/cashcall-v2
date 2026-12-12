@@ -37,6 +37,8 @@ jobs:
         run: npm run verify:stage-7
       - name: Phase 1 — Hospitality v2 Formulas, Pricing, Honesty & Static RLS Gate
         run: npx vitest run tests/phase1
+      - name: Phase 2 — Hotel Night-Audit Ingestion (Cloudbeds CSV, Oracle OPERA PDF & APIs)
+        run: npx vitest run tests/phase2
       - name: Next.js Production Build
         run: npm run build:web
 

@@ -110,6 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             CashCall
           </Link>
           <Link className="cc-nav-link" href="/dashboard">Prime Cost Command</Link>
+          <Link className="cc-nav-link" href="/dashboard/hotel">Hotels &amp; Motels (Night Audit)</Link>
           <Link className="cc-nav-link" href="/dashboard/rollup">Multi-Store Roll-Up</Link>
           <Link className="cc-nav-link" href="/dashboard/invoices">Invoices &amp; OCR</Link>
           <Link className="cc-nav-link" href="/dashboard/inventory">Key-Item Inventory</Link>
@@ -203,6 +204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <div className="cc-mobile-sheet-grid">
+              <Link className="cc-mobile-sheet-link" href="/dashboard/hotel" onClick={() => setMoreOpen(false)}>🏨 Hotel Night Audit</Link>
               <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>💳 Bill Pay (ACH)</Link>
               <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>💰 GPO Rebates</Link>
               <Link className="cc-mobile-sheet-link" href="/dashboard/accounting" onClick={() => setMoreOpen(false)}>📒 QBO / CPA Close</Link>

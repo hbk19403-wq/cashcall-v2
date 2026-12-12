@@ -1,6 +1,6 @@
 # CashCall v2.0 — Two-Vertical Hospitality Platform Plan (Restaurants + Hotels & Motels)
 
-**Document Status:** Phase 1 Complete (Verified Locally — Awaiting 2 Real PMS Sample Files before Phase 2)
+**Document Status:** Phase 2 Complete (Verified Locally — Ready for Review & Phase 3 Go-Ahead)
 **Repository Baseline Commit:** `d09e9f8` (`main`, 2026-12-12)
 **Author:** Principal Engineering Review
 
@@ -130,13 +130,17 @@ All existing checks were executed directly against the repository before making 
   - `66a9f3a`: Added separate competitive Restaurant (`$149/$219/$119` Annual) and Hotel & Motel (`$179/$299/$149` Annual) pricing tiers in `@cashcall/pricing-config`, wired Stripe/billing routes to one single source of truth, updated `/pricing`, and added `tests/phase1/pricing-verticals.test.ts`.
   - `10fabef`: Scrubbed all user-facing `"Zero-Knowledge"` / `"ZK Vault"` copy across web & mobile, removed `ten_hbk_canary` special-cases, invented default percentages (`26.4%`/`28.0%`/`14.97%`/`27.5%`/`$6,420`), and browser-side dashboard math, fixed `JOIN tenant_memberships` cron SQL bug, labeled FinTech Bill Pay as Roadmap/Hooks-Only, and added `tests/phase1/honesty-and-no-estimates.test.ts`.
 - **Remaining Unverified Item (requires live PostgreSQL 16 / Docker):** `scripts/verify-postgres-rls.sh` passed `bash -n` syntax validation and static DDL verification, but could not be executed live on this machine because neither `psql` nor `docker` is installed locally; run it against `postgres:16-alpine` or in GitHub Actions CI before deploying migrations.
-- **Open Blocker for Phase 2:** Supply 2 real anonymized PMS night-audit export files (CSV/PDF) so Phase 2 builds against real formats rather than invented schemas.
+- **Phase 1 Production Deploy Verified:** Pushed by founder (`c62779d`) and live on Vercel (`dpl_A2byTpmZ3cPEBTWBb1mTqNJBQLRw`); `migrate-control-plane.ts` applied `0008` + `0003` cleanly on Neon (`41` tenant tables).
 
-### Phase 2: Hotel Night-Audit Ingestion (CSV & PDF File-First Connector Interface)
-- **Schema (`0004_hotel_night_audit.sql`):** `pms_import_runs` (idempotent on `file_sha256`, stores `provider_reported_total` and `computed_total`, fails & writes nothing on mismatch), `pms_field_mappings` (per-PMS saved column map), `hotel_daily_night_audits` (rooms total/OOO/available/occupied/comp/house-use, room revenue, occupancy tax, resort fees, non-room revenue, check-outs, stayovers, folios summary), `hotel_folios` (for Phase 4 OTA matching). All with `FORCE RLS`.
-- **Connector Interface (`packages/integrations/src/pms/`):** Unified `PmsConnector` interface with file-import adapters first (two real PMS export formats once you supply sample files — e.g., Cloudbeds / Mews / Opera / Maestro / motel CSV & PDF exports), strict Zod schema validation (logging field names & types only on rejection, never raw values), and safe text-only rendering.
-- **Web UI:** Night-audit upload → column-mapping → reconciliation preview/review screen + Daily Hotel Snapshot view (`Occupancy %`, `ADR`, `RevPAR`, day-state badges).
-- **Acceptance:** Fixtures for ≥2 PMS export formats reconcile exactly to stated totals; malformed/partial files reject with clear reason and write zero rows; re-importing the same file is a no-op (idempotent).
+### Phase 2: Hotel Night-Audit Ingestion (CSV & PDF File-First Connector Interface) *(Completed 2026-12-12)*
+- **Decision Recorded (2026-12-12):** Founder confirmed no real PMS sample files were available yet and directed us to model realistic industry-standard formats from official vendor documentation (**Cloudbeds Insights Daily Financial / Room Production & Folio CSV** and **Oracle OPERA PMS / OPERA Cloud `Manager's Report` `STA5.FMX` PDF/CSV**), plus a configurable per-PMS field-mapping step covering **Maestro, Mews, and legacy motel CSVs**.
+- **Completed Commits:**
+  - `ea4e3a0`: Added `packages/tenant-db/sql/0004_hotel_night_audit.sql` (`pms_import_runs`, `pms_field_mappings`, `hotel_daily_night_audits` with closed-period trigger, `hotel_folios`), updated Drizzle schema, silo provisioner, migrator, `verify-postgres-rls.sh`, and RLS CI gate (**45/45 = 100% FORCE RLS**).
+  - `96e2a2e`: Built unified `PmsNightAuditConnector` interface, strict RFC-4180 CSV parser, zero-dependency binary `%PDF-1.4` FlateDecode text extractor, Cloudbeds/Mews/Maestro/Custom CSV connectors, Oracle OPERA Manager's Report PDF/CSV connector, shape-only error logging (`summarizePayloadShape`), exact reconciliation gate, and SHA-256 idempotent ingestion service in `packages/integrations/src/pms/`.
+  - `d14fffb`: Added realistic industry-standard fixtures (`cloudbeds-daily-production-2026-10.csv`, `cloudbeds-folio-journal-2026-10-15.csv`, `maestro-custom-motel-2026-10-15.csv`, binary FlateDecode `opera-managers-report-2026-10-15.pdf`) and mutation-verified `tests/phase2/hotel-night-audit.test.ts`.
+  - `d807ea0`: Built Neon PostgreSQL tenant-silo repository (`hotel-night-audit-repo.ts`) and private API routes (`/api/hotel/night-audit/preview`, `/commit`, `/snapshots`) + `tests/phase2/hotel-night-audit-api.test.ts`.
+  - Web UI (`/dashboard/hotel` + `HotelNightAuditWorkspace.tsx` + `AppShell.tsx` nav links) providing Hotel property registration, PMS file upload, per-PMS column/label mapping, reconciliation preview/review, idempotent commit, and server-computed Daily Hotel Snapshot board (`Occupancy %`, `ADR`, `RevPAR`, `CPOR = No data` pending Phase 3).
+- **Remaining Unverified Items:** (1) Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` (`45/45` tables) requires local Docker/`psql` or GitHub Actions CI; (2) real vendor PMS files from live hotels should be run through `/dashboard/hotel` field-mapping verification once customer properties onboard.
 
 ### Phase 3: Hotel Cost Side (OCR Categories, Utility Accruals & Housekeeping Labor)
 - **Schema (`0005_hotel_costs_and_accruals.sql`):** Extend invoice GL buckets (`HOTEL_LINENS_AMENITIES`, `HOTEL_BREAKFAST_FNB`, `HOTEL_UTILITIES_WATER_SEWER`, `HOTEL_UTILITIES_ELECTRIC_GAS`, `HOTEL_MAINTENANCE`, `CAPEX_PIP_FFE`, `CAPEX_PIP_PTAC`, `CAPEX_PIP_SIGNAGE`, `CAPEX_PIP_BEDDING`), add `expense_classification ('OPEX' | 'CAPEX_PIP')`, `service_period_start`, `service_period_end` on `invoices`, plus `daily_cost_accruals` (spread via `allocateLargestRemainder`) and `housekeeping_daily_metrics` (`FORCE RLS`).
