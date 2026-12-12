@@ -39,6 +39,8 @@ jobs:
         run: npx vitest run tests/phase1
       - name: Phase 2 — Hotel Night-Audit Ingestion (Cloudbeds CSV, Oracle OPERA PDF & APIs)
         run: npx vitest run tests/phase2
+      - name: Phase 3 — Hotel Cost Side (Utility Accruals, OpEx/CapEx-PIP & Housekeeping)
+        run: npx vitest run tests/phase3
       - name: Next.js Production Build
         run: npm run build:web
 
