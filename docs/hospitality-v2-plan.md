@@ -1,0 +1,217 @@
+# CashCall v2.0 — Two-Vertical Hospitality Platform Plan (Restaurants + Hotels & Motels)
+
+**Document Status:** Phase 1 Active — Founder Decisions Locked (2026-12-12)
+**Repository Baseline Commit:** `d09e9f8` (`main`, 2026-12-12)
+**Author:** Principal Engineering Review
+
+---
+
+## 1. Baseline Verification Results (Pre-Change)
+
+All existing checks were executed directly against the repository before making any code changes:
+
+| Check | Command | Exit Code | Result |
+| :--- | :--- | :---: | :--- |
+| Root TypeScript | `npm run typecheck` (`tsc --noEmit -p tsconfig.json`) | `0` | Pass (0 errors) |
+| Root ESLint | `npm run lint` (`eslint .`) | `0` | Pass (0 errors; note warning: Next.js ESLint plugin not configured) |
+| Vitest Suite | `npm test` (`vitest run`) | `0` | **23 / 23 test files passed, 84 / 84 tests passed** (`1.85s`) |
+| Web Production Build | `npm run build:web` (`migrate-control-plane.ts && next build`) | `0` | Pass (62 API routes + 36 pages compiled; Middleware `36.6 kB`, shared First Load JS `103 kB`) |
+| Mobile TypeScript | `cd apps/mobile && npm run typecheck` (`tsc --noEmit`) | `0` | Pass (0 errors) |
+
+**Bundled Framework Docs Check:**
+- Installed Next.js version: **`next@15.5.29`** (`react@19.0.0`, `react-dom@19.0.0`).
+- `node_modules/next/dist/docs/` does **not** exist in Next.js `15.5.29` (bundled `dist/docs` was introduced in Next.js 16+; `node_modules/next/README.md` is present). Verified against installed runtime files and `apps/web/next.config.ts` / `apps/web/src/middleware.ts`.
+
+---
+
+## 2. What Exists Today (Actual Codebase Inventory)
+
+### 2.1 Monorepo, Tooling & Deployment
+- **Package manager:** `npm` (`v10.9.9`, Node `v22.23.4`, `engines.node >= 22.0.0`). Root workspaces: `packages/*`, `apps/web`, `apps/worker`, `apps/control-plane`, `tools/*`. (`pnpm-workspace.yaml` and `turbo.json` exist as legacy stubs; root scripts run `npm` workspaces.)
+- **Isolated Mobile Workspace:** `apps/mobile` (`@cashcall/mobile v1.0.2`, Expo SDK `52.0.19`, React `18.3.1`, React Native `0.76.9`, Expo Router `v4`) is intentionally excluded from root `workspaces` and `eslint.config.mjs` (with `metro.config.js` blocking hierarchical lookup) so Vercel's React 19 web install never collides with React 18 / RN.
+- **Hosting & Cron:** Vercel (`vercel.json`: `buildCommand: "npm run build:web"`, `outputDirectory: "apps/web/.next"`, single cron `GET /api/cron/daily-profit-brief` at `0 11 * * *` UTC).
+- **CI:** `docs/ci.github-actions.yml` defines a 9-step pipeline (`typecheck`, `lint`, `verify:stage-0`..`verify:stage-7`, `build:web`), **but `.github/workflows/` does not exist yet** — CI is not actually executing on GitHub pushes.
+- **Local Infra:** `docker-compose.yml` defines two Postgres 16 containers (`cashcall_control` on `5432`, `cashcall_tenant_hbk` on `5433`) plus `redis:7-alpine` on `6379`.
+
+### 2.2 Database, Tenancy & Auth
+- **Database Client:** `@neondatabase/serverless` (`v1.0.2`) using raw SQL template tags and transactional arrays. (`drizzle-orm` `v0.38.4` is installed in `package.json`, with TypeScript table-name catalogs in `packages/control-db/src/schema.ts` and `packages/tenant-db/src/schema.ts`, while DDL lives in plain `.sql` migrations.)
+- **Tenancy Model (Hybrid Control Plane + Schema-per-Tenant Silo):**
+  - **Control Plane (`public`, 21+ tables across `packages/control-db/sql/0001`–`0007`):** `tenants`, `tenant_databases`, `subscriptions`, `users`, `user_mfa_factors`, `tenant_memberships`, `auth_sessions`, `invite_tokens`, `support_access_grants`, `canonical_skus`, `regional_commodity_benchmarks`, `hitl_review_queue`, `fleet_migration_runs`, `control_audit_events`, `tenant_monthly_usage`, `trial_access_requests`, `plg_overcharge_audit_leads`, `admin_sales_crm_accounts`, `tenant_integration_connections`, `oauth_state_nonces`.
+  - **Per-Tenant Silo (`tenant_<sanitized_id>`, 40 tables across `packages/tenant-db/sql/0001`–`0002`):** Provisioned by `apps/web/src/lib/tenant-silo.ts` (`provisionTenantSiloSchema`).
+  - **Current RLS Coverage:** `0002_tenant_rls_hardening.sql` enables + forces intra-tenant `location_id` RLS (`app_can_access_location`) on **17 of 40** tenant tables. **23 tenant tables do not have RLS enabled/forced yet.**
+- **Authentication & Authorization:**
+  - Stateless-verified + DB-revoked HMAC-SHA256 `v1.<payload>.<sig>` session tokens (`apps/web/src/lib/auth-core.ts`), delivered via `__Host-cc_sid` `HttpOnly; Secure; SameSite=Lax` cookie (web) or `Authorization: Bearer` (mobile, stored in `expo-secure-store`).
+  - Passwords hashed with `scrypt`, RFC 6238 TOTP MFA mandatory for `OWNER`, `is_super_admin`, or `mfa_required` users.
+  - Private-by-default Edge Middleware (`apps/web/src/middleware.ts`) with explicit allowlist in `auth-core.ts` and fail-closed behavior if `SESSION_SECRET` is absent/weak.
+  - Roles: `OWNER`, `CPA_ADVISOR`, `MULTI_UNIT_DIRECTOR`, `GM`, `CHEF`, `AP_CLERK`, `VIEWER`.
+
+### 2.3 Domain Packages & Live Integrations
+- `@cashcall/domain-money`: BigInt **millicents** (`1 USD = 100,000`), micro-units (`10^6`), integer bps (`10,000 = 100%`), Hamilton largest-remainder allocation (`allocateLargestRemainder`), broadliner pack-spec parser (`parsePackSpec`).
+- `@cashcall/domain-accounting`: Restaurant `computeTrueNetSales`, `computeFlashFoodCost7DaySmoothed`, `computeInventoryAdjustedCogs`, `computeAvtProteinVariance`, `computeFullyBurdenedDailyLabor` (FLSA 40h + CA daily OT), `computeDailyFlashPnl`, `generateSeasonalForecast`, `computeSafeCashVariance`, `buildDeterministicSandboxState`.
+- `@cashcall/ocr-pipeline`: Deterministic `±$0.02` line & header math gate, keyword-based GL bucket classifier (isolating surcharges out of food CoGS), `EDI_CSV` parser, `ShortPayClaimState` machine. **No real VLM OCR API call or `pgvector` semantic SKU matching exists yet** (`OCR_JSON` arrives pre-structured; dedup & monthly caps in `InvoiceOcrPipeline` live in process memory).
+- `@cashcall/integrations`: Pure parsers for Maghil JSON, Toast SFTP CSV / summary email, ADP CSV; Price Guard (`evaluatePriceGuard`), `k >= 5` regional benchmarks, dispute email template, QBO/Xero double-entry mapper, Twilio WhatsApp signature/session handler, in-memory `EmbeddedApPaymentEngine`, fleet migrator & PITR simulations.
+- `apps/web/src/lib/live-integrations.ts`: Real OAuth 2.0 + per-tenant AES-256-GCM encrypted token vault for QuickBooks Online, Square, Clover, Xero, and Toast/Payroll sync routes.
+- `apps/worker`: Declarative job specs (`CASHCALL_WORKER_JOBS`) only — no live worker runtime/queue runner is deployed yet; scheduled work runs via Vercel Cron (`GET /api/cron/daily-profit-brief`).
+- `apps/control-plane`: Standalone HTTP ops control-plane server.
+
+---
+
+## 3. Gap & Engineering-Rule Violation Audit (Existing Code vs. Spec)
+
+### 3.1 Architectural & Spec Contradictions (Decisions Needed Before Phase 1)
+
+1. **Tenancy Model (`org_id` Shared-Table RLS vs. Existing Schema-per-Tenant Silo):**
+   - *Spec:* Single shared Postgres schema with RLS scoped by `org_id` and `location_id`, designed for 5,000+ locations.
+   - *Codebase:* Neon Postgres with Control Plane (`public`) + **per-tenant schema** (`tenant_<id>`) + intra-tenant `location_id` RLS (`app_can_access_location`).
+   - *Adapted Approach (Keep Existing Stack per `<first_steps>`):* Keep Neon Postgres and the existing per-tenant schema silo + control-plane model so we do not break existing tenants, provisioning, or Stage 1 isolation guarantees. Add `org_id` / `tenant_id` (or enforce schema + `FORCE RLS` on **all** tenant tables) and add `vertical` directly to `locations` (no parallel `property_id`).
+   - *5,000+ Locations Scaling Note:* Schema-per-tenant handles 5,000+ locations cleanly when spread across ~250–1,000 multi-unit orgs (~5–20 locations/org). If CashCall onboards >1,500 single-location orgs in a single Postgres database, PostgreSQL `pg_class` catalog bloat becomes a ceiling (~40+ tables × 1,500 schemas = 60,000+ relations), at which point the existing `tenant_databases.neon_project_id` cell-sharding architecture distributes tenants across multiple Neon projects/cells cleanly.
+
+2. **Money Scale & Rounding (`BigInt millicents` + half-up vs. Spec `integer cents` + half-even):**
+   - *Codebase:* Uses `BIGINT` millicents (`1 USD = 100,000`, 10⁻⁵ USD) everywhere across 40 DB tables and 84 passing tests, with **round half-up**.
+   - *Spec:* Integer minor units (cents) end-to-end, **round half-even** only at the final step, ratios in integer bps.
+   - *Gap:* Millicents are strictly integer (zero IEEE-754 floats) and preserve sub-cent unit prices (e.g. `$0.04375/oz` or catch-weight prices), avoiding intermediate rounding loss. However, rounding is currently **half-up** instead of **half-even**, and `computeRatioBps` returns `0` on a zero denominator instead of `null`.
+   - *Plan:* Keep `BIGINT` millicents in existing columns (or store integer cents for new hotel columns if preferred — see Decision #2 below), introduce pure **round half-even** integer division/rounding primitives (`divRoundHalfEven`, `computeRatioBpsOrNull`, `millicentsToCentsHalfEven`), and enforce `null` on every zero denominator in the shared hospitality formula package.
+
+3. **Pricing Mismatch (`packages/pricing-config` vs. Spec):**
+   - *Codebase (`packages/pricing-config/src/index.ts`, Stripe checkout, `/pricing`, `/partners`):* Core `$149/mo` Annual (`$169` M2M), Pro `$219/mo` Annual (`$249` M2M), CPA Wholesale `$119/mo` Annual (`$139` M2M).
+   - *Spec:* Core `$199/loc/mo`, Pro `$349–$399/loc/mo`.
+   - *Action:* Do **not** alter `packages/pricing-config` or Stripe price IDs until you confirm the exact pricing decision (Decision #5 below).
+
+### 3.2 Concrete Engineering-Rule Violations Found in Existing Code (Must Remediate)
+
+| # | Rule Violated | Exact Codebase Location | Concrete Fix Planned |
+| :---: | :--- | :--- | :--- |
+| 1 | **Zero denominator returns `0`, not `null`** | `packages/domain-money/src/money.ts#L167-L170`, `packages/domain-accounting/src/index.ts#L322-L325` | Add `computeRatioBpsOrNull` returning `number \| null`; distinguish `SYNCED`, `ZERO_ACTIVITY`, `CLOSED`, `UNSYNCED`, `PARTIAL` day states. |
+| 2 | **Fabricated default percentages & sample fallbacks in live paths** | `apps/web/src/lib/daily-brief-dispatcher.ts#L130-L149` (invents `26.4%` CoGS, `28.0%` labor, `14.97%` overhead, and `$6,420` sample numbers when empty); `apps/web/src/app/api/dashboard/summary/route.ts#L165` (defaults `"27.5%"` food %) | Remove all invented defaults/fallbacks in Phases 1 & 5; compute from stored snapshots only, mark missing inputs `PARTIAL`, and name missing sources. |
+| 3 | **Hardcoded tenant special cases (`ten_hbk_canary` / `tnt_hbk`)** | 14 files incl. `tenant-silo.ts#L22`, `dashboard/summary/route.ts#L53,L137,L178`, `daily-brief-dispatcher.ts#L130` (`divisor = 30n`), `runtime.ts#L50`, `dashboard/page.tsx` | Remove all tenant-ID branches; run founder properties as ordinary tenants configured via standard DB columns. |
+| 4 | **UTC bucketing & broken table name in cron** | `apps/web/src/app/api/cron/daily-profit-brief/route.ts#L46,L111` (uses UTC `Date.now() - 86_400_000`, queries nonexistent `memberships` instead of `tenant_memberships`, runs once at 11:00 UTC instead of per-location local time) | Fix table name, bucket strictly by location IANA timezone + business-day cutoff (or PMS night-audit date), and run hourly/15-min timezone dispatcher in Phase 5. |
+| 5 | **In-memory server state lost on restart** | `apps/web/src/lib/runtime.ts` (`shortPayClaims`, `lockedPeriods`, `notificationPrefs`, `supportGrants`, `ocrPipeline.seenSha256`, `whatsapp` sessions, `apEngine`, `qboClient`) imported by 11 API routes | Persist dedup keys, dispatch idempotency, period locks, notification prefs, reconciliation runs, and ledger state in PostgreSQL. |
+| 6 | **23 of 40 tenant tables lack RLS; CI RLS test is in-memory only** | `packages/tenant-db/sql/0002_tenant_rls_hardening.sql` (covers 17/40 tables); `tests/isolation-breach/stage1-isolation.test.ts` (tests `EphemeralSiloDatabase` Map, not real Postgres) | Enable + `FORCE ROW LEVEL SECURITY` on all 40+ tenant tables; add a real Postgres two-tenant CI test AND a DDL static guard that fails CI if any tenant table lacks a policy. |
+| 7 | **"Zero-knowledge" copy still present** | 7 files: `apps/web/src/app/security/page.tsx`, `AppShell.tsx`, `InvestorDataRoom.tsx`, `MutualNdaDocument.tsx`, `apps/mobile/app.config.js`, `apps/mobile/app/(tabs)/fintech.tsx`, `apps/mobile/src/security/biometric-gate.ts` | Replace with accurate server-side KMS envelope encryption wording (cloud) and hardware Keystore/biometric wording (mobile). |
+| 8 | **Active AP payment simulator vs. Fintech "hooks only" rule** | `apps/web/src/app/api/ap/pay/route.ts`, `apps/web/src/app/api/ap/net-terms/route.ts`, `apps/web/src/components/ApBillPayPanel.tsx` | Keep vendor entity, invoice payable status, append-only double-entry ledger, period close, and append-only consent ledger; gate/disable money-movement & financing execution paths until a licensed partner is contracted; label roadmap items honestly on public pages. |
+| 9 | **Missing Hotel Vertical, PMS/OTA Ingestion, Utility Accruals, VLM OCR & `pgvector`** | Entire Vertical 2 (`HOTEL` attributes, night-audit CSV/PDF import, 5 hotel KPIs, utility service-period accruals, housekeeping min/room, OTA/VCC & delivery payout reconciliation, PIP/CapEx split) | Built incrementally across Phases 1–7 below. |
+| 10 | **Missing Mobile Tablet Layouts, API 26 minSdk & CameraX/ML Kit** | `apps/mobile/app.config.js` (`minSdkVersion: 24`, `orientation: "portrait"`), `scan.tsx` (`expo-camera`), `assetlinks.json` (placeholder SHA-256) | Addressed in Phase 8. |
+
+---
+
+## 4. Pinned Financial & Accounting Definitions (Enforced in Code)
+
+1. **Restaurant Net Sales:** Excludes sales tax, pass-through tips, and gift-card loads; subtracts discounts, comps, refunds, and **voids** (note: existing `daily_sales_ledgers` stored `voids_millicents` without subtracting it in `computeTrueNetSales` — each POS connector will declare whether its raw gross already nets voids, tax, or tips so nothing is double-subtracted or missed).
+2. **Restaurant Prime Cost:** `COGS + Fully Burdened Total Labor` against per-location `prime_cost_target_bps` (default `5800` = `58.0%`). Headline Food & Supply Cost uses a **rolling 7-day** window (`SUM(7d purchases - credits) / SUM(7d net sales)`) — never averaged daily percentages.
+3. **Hotel Available Rooms:** `Total Physical Rooms - Out-of-Order (OOO) Rooms`.
+4. **Hotel Complimentary & House-Use Rooms:** Configurable per location via `comp_rooms_in_occupancy` (default `false`: paid occupied rooms only for RevPAR/ADR parity with USALI 12th Ed.) and `house_use_reduces_available` (default `false`). Stored explicitly on every night-audit snapshot so KPIs are reproducible.
+5. **Hotel Room Revenue:** Excludes occupancy/transient taxes, non-room F&B/parking/pet revenue, and resort/amenity fees unless `include_resort_fees_in_room_rev = true` is explicitly configured per property.
+6. **Hotel 5 Core KPIs (all integer math, round half-even at final step, `null` if denominator = `0`):**
+   - `Occupancy (bps)` = `roundHalfEven(occupiedRooms * 10_000, availableRooms)`
+   - `ADR` = `roundHalfEven(roomRevenue, occupiedRooms)`
+   - `RevPAR` = `roundHalfEven(roomRevenue, availableRooms)` *(reconciles to `ADR × Occupancy` within rounding tolerance; computed directly from underlying sums on roll-ups, never by averaging percentages)*
+   - `CPOR` = `roundHalfEven(accruedHousekeepingLabor + accruedLinensAmenities + accruedBreakfastFnb + accruedRoomUtilities, occupiedRooms)` *(marked `PARTIAL` with missing component names if any of the 4 inputs is absent)*
+   - `Net RevPAR` = `RevPAR - roundHalfEven(CPOR * occupiedRooms, availableRooms)` *(equivalently `(RoomRevenue - OccupiedRoomDirectCosts) / AvailableRooms` — zero double-rounding!)*
+7. **Accrual Accounting (Zero Lump Spikes):**
+   - Monthly utility bills (water, sewer, electric, gas) spread evenly across `[service_period_start, service_period_end]` using `allocateLargestRemainder` so `SUM(daily accruals) === invoice total` with zero penny drift.
+   - Bi-weekly/semi-monthly payroll registers spread across `[pay_period_start, pay_period_end]` weighted by daily hours worked (`allocateLargestRemainder`).
+   - Invoices are classified as `OPEX` vs. `CAPEX_PIP` (FF&E, bedding, PTAC units, signage) at the line level so CapEx never pollutes daily CPOR or operating P&L.
+8. **Business Date:** Every ledger row belongs to the location's IANA timezone + business-day cutoff (restaurants, default `04:00` local for late-night bars/diners) or the PMS night-audit date (hotels). Never UTC.
+
+---
+
+## 5. Phased Execution Plan (Adapted to Real Codebase)
+
+### Phase 0: Baseline *(This Document)*
+- Baseline `typecheck`, `lint`, `test` (`23/23`, `84/84`), `build:web`, and `apps/mobile typecheck` recorded green.
+- Plan written to `docs/hospitality-v2-plan.md`. **Stop here for owner decisions & go-ahead.**
+
+### Phase 1: Vertical-Aware Foundation, Formula Engine & Real Postgres RLS Gate
+- **Schema (`packages/tenant-db/sql/0003_hospitality_v2_foundation.sql`):**
+  - Add to `locations`: `vertical TEXT NOT NULL DEFAULT 'RESTAURANT' CHECK (vertical IN ('RESTAURANT', 'HOTEL'))`, `business_day_cutoff_local TIME NOT NULL DEFAULT '04:00:00'`, `total_rooms INTEGER`, `night_audit_local_time TIME`, `franchise_flag TEXT`, `comp_rooms_in_occupancy BOOLEAN NOT NULL DEFAULT FALSE`, `include_resort_fees_in_room_rev BOOLEAN NOT NULL DEFAULT FALSE`, `housekeeping_target_min_checkout INTEGER DEFAULT 30`, `housekeeping_target_min_stayover INTEGER DEFAULT 15`.
+  - Enable + `FORCE ROW LEVEL SECURITY` + policies on **all remaining 23 tenant tables** (100% RLS coverage).
+  - Add `daily_kpi_snapshots` table storing day state (`SYNCED`, `ZERO_ACTIVITY`, `CLOSED`, `UNSYNCED`, `PARTIAL`), missing input tags, and server-computed KPIs.
+- **Formulas (`packages/domain-money` & `packages/domain-accounting`):**
+  - Add `divRoundHalfEven`, `computeRatioBpsOrNull`, `millicentsToCentsHalfEven`.
+  - Add pure hotel KPI module (`computeHotelDailyKpis`, `computeHotelRollupKpis`, `accrueOverServicePeriod`, `computeHousekeepingMinutesPerRoom`) alongside existing restaurant formulas, enforcing `null` on zero denominator and `PARTIAL` flags on missing inputs.
+- **Security & Honesty Cleanup:** Remove all `"zero-knowledge"` copy (7 files) and tenant special-cases (`ten_hbk_canary` / `tnt_hbk` branches in app code).
+- **Acceptance:** Property-based `fast-check` tests on half-even money & ratio primitives; hand-reconciled worked examples for every restaurant & hotel formula; real PostgreSQL two-tenant RLS CI test + static DDL policy guard asserting every tenant table has `FORCE RLS` + policy.
+
+### Phase 2: Hotel Night-Audit Ingestion (CSV & PDF File-First Connector Interface)
+- **Schema (`0004_hotel_night_audit.sql`):** `pms_import_runs` (idempotent on `file_sha256`, stores `provider_reported_total` and `computed_total`, fails & writes nothing on mismatch), `pms_field_mappings` (per-PMS saved column map), `hotel_daily_night_audits` (rooms total/OOO/available/occupied/comp/house-use, room revenue, occupancy tax, resort fees, non-room revenue, check-outs, stayovers, folios summary), `hotel_folios` (for Phase 4 OTA matching). All with `FORCE RLS`.
+- **Connector Interface (`packages/integrations/src/pms/`):** Unified `PmsConnector` interface with file-import adapters first (two real PMS export formats once you supply sample files — e.g., Cloudbeds / Mews / Opera / Maestro / motel CSV & PDF exports), strict Zod schema validation (logging field names & types only on rejection, never raw values), and safe text-only rendering.
+- **Web UI:** Night-audit upload → column-mapping → reconciliation preview/review screen + Daily Hotel Snapshot view (`Occupancy %`, `ADR`, `RevPAR`, day-state badges).
+- **Acceptance:** Fixtures for ≥2 PMS export formats reconcile exactly to stated totals; malformed/partial files reject with clear reason and write zero rows; re-importing the same file is a no-op (idempotent).
+
+### Phase 3: Hotel Cost Side (OCR Categories, Utility Accruals & Housekeeping Labor)
+- **Schema (`0005_hotel_costs_and_accruals.sql`):** Extend invoice GL buckets (`HOTEL_LINENS_AMENITIES`, `HOTEL_BREAKFAST_FNB`, `HOTEL_UTILITIES_WATER_SEWER`, `HOTEL_UTILITIES_ELECTRIC_GAS`, `HOTEL_MAINTENANCE`, `CAPEX_PIP_FFE`, `CAPEX_PIP_PTAC`, `CAPEX_PIP_SIGNAGE`, `CAPEX_PIP_BEDDING`), add `expense_classification ('OPEX' | 'CAPEX_PIP')`, `service_period_start`, `service_period_end` on `invoices`, plus `daily_cost_accruals` (spread via `allocateLargestRemainder`) and `housekeeping_daily_metrics` (`FORCE RLS`).
+- **OCR & Labor:** Reuse deterministic `±$0.02` math gate and surcharge isolation in `@cashcall/ocr-pipeline`; persist dedup & review queue in PostgreSQL (removing in-memory `seenSha256`); add hotel housekeeping timeclock/payroll CSV import spreading pay periods across worked hours.
+- **KPIs:** Compute full `CPOR`, `Net RevPAR`, and `Minutes per Cleaned Room` (weighted by check-out & stayover targets, default 25–35 min/check-out).
+- **Acceptance:** Fixture month proving a single monthly electric bill spreads cleanly with zero single-day CPOR spike; `SUM(OpEx) + SUM(CapEx/PIP) === SUM(invoices)`; minutes-per-room alert fires at threshold and stays silent below it.
+
+### Phase 4: OTA & Delivery Payout Reconciliation
+- **Schema (`0006_payout_reconciliation.sql`):** `ota_payout_statements`, `ota_payout_lines` (Expedia, Booking.com, Airbnb, Vrbo, merchant processor), `delivery_payout_statements` (DoorDash, Uber Eats, Grubhub), `payout_reconciliation_mismatches` (typed: `UNCHARGED_VCC`, `COMMISSION_CREEP`, `NOSHOW_DISPUTE`, `WITHHELD_REFUND`, `TAX_DISCREPANCY`, `UNMATCHED_PAYOUT`, `UNMATCHED_FOLIO`, `CLEAN_MATCH`) — all with `FORCE RLS` and idempotency keys.
+- **Reconciliation Engine (`packages/integrations/src/reconciliation/`):** File-first CSV/PDF statement parsers behind connector interfaces; matches Booking.com/Expedia VCCs to `hotel_folios` and checks contracted commission rates (15–25% configurable per channel); matches restaurant 3PD payouts to `delivery_channel_daily_sales` & POS sales tax. Never silently drops unmatched rows.
+- **Acceptance:** Fixtures covering an uncharged virtual card, commission above contracted rate, no-show dispute, clean match, and unmatched item — all classified with exact cent amounts and evidence pointers.
+
+### Phase 5: Dual-Vertical 6:00 AM Local-Time Digest (SMS, WhatsApp & Email)
+- **Schema (`0007_digest_dispatch.sql`):** `digest_dispatch_log` (`UNIQUE (user_id, location_id, business_date, channel)` for strict idempotency), per-user `daily_brief_local_time` (default `06:00`), role redaction rules (`CHEF` / `HOUSEKEEPING_LEAD` see operational metrics only, never payroll/profit PII).
+- **Engine:** Reads **exclusively** from persisted `daily_kpi_snapshots` (zero computation in message renderers; zero invented fallback numbers!). Skips or marks `PARTIAL` (naming missing inputs) when data is missing.
+- **Hotel Digest Format:** `Occupancy`, `ADR`, `RevPAR`, `CPOR`, `Net RevPAR`, top payout mismatch, top utility/price spike, with verified deep links.
+- **Cron/Worker:** Fix `daily-profit-brief` cron bug (`tenant_memberships`), switch to hourly/15-min UTC trigger evaluating each location's IANA timezone + DST transitions.
+- **Acceptance:** Missing data skips or marks `PARTIAL` with zero invented numbers; duplicate cron invocations send at most once per `(user, location, day, channel)`; unit tests across ≥4 US timezones (`America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`) plus spring-forward & fall-back DST boundaries.
+
+### Phase 6: Alerts & Anomaly Detection (Both Verticals)
+- **Price Creep & Pack-Size Normalization:** Detect unit-cost creep even when case price is unchanged and pack size shrinks (e.g., 40 lb → 36 lb case); honor exact threshold boundary (`2.9%` does not alert at `3.0%` threshold); never alert on `0` or missing baseline.
+- **Additional Detectors:** Substitution upcharges, short-shipped quantity variance, hotel utility cost per occupied room (`$/occ room`) spikes, housekeeping & kitchen overtime drift.
+- **Semantic Matching (`pgvector`):** Add optional `pgvector` embedding column & migration for cross-vendor SKU matching once embedding provider credentials & Neon extension are approved; deterministic pack-spec + canonical catalog works without external API calls.
+- **Acceptance:** Pack-size shrink test passes; `290 bps` silent at `300 bps` threshold while `301 bps` alerts; zero/missing baseline produces zero alerts.
+
+### Phase 7: CPA Portal & Lender/Franchisor Exports
+- **Read-Only Role (`CPA_READONLY` / `LENDER_VIEWER`):** Strictly read-only enforcement in middleware, API routes, and Postgres RLS (`SELECT` only).
+- **Lender-Ready Monthly P&L:** Separates routine **OpEx** from **CapEx / PIP** cleanly for both restaurants and hotels; exports CSV/PDF.
+- **Period Close with Control Hash:** Persist `accounting_periods` locks in Postgres with deterministic SHA-256 ledger checksum; closed-period trigger blocks mutations across both restaurant and hotel daily tables.
+- **Tax Exports:** Sales tax summary (restaurants) and occupancy/transient tax summary (hotels).
+
+### Phase 8: Mobile (`apps/mobile` Expo iOS & Android)
+- Update `minSdkVersion: 26` (`targetSdkVersion: 35`), responsive tablet layouts (`>= 600dp` split master-detail for hotel front desks & restaurant offices), hotel tabs/KPIs (`Occupancy`, `ADR`, `RevPAR`, `CPOR`, `Net RevPAR`, housekeeping pulse, OTA mismatches), upgrade offline document scanning to CameraX + ML Kit document scanner in EAS native build, remove remaining `"Zero-Knowledge"` labels, and finalize `assetlinks.json` / `apple-app-site-association` deep-link verification.
+
+### Phase 9: Fintech Hooks Only (Zero Money Movement)
+- Verify and harden the 4 hooks only: `vendors` entity (W-9/1099 status), payable status lifecycle on `invoices`, append-only double-entry `ap_payment_ledger_entries` with period close, and new append-only `tenant_consent_ledger` table (immutable trigger, recording explicit opt-in timestamps & scopes).
+- Remove/quarantine mock money-movement execution endpoints until a licensed sponsor bank / BaaS partner is contracted.
+
+---
+
+## 6. Assumptions Made
+
+1. **Stack Continuity:** We keep Next.js `15.5.29` (Vercel), Neon Serverless PostgreSQL (`@neondatabase/serverless`), custom HMAC-SHA256 + TOTP session auth, Resend (email), Twilio (SMS/WhatsApp), Stripe (SaaS billing), and Expo SDK `52` (`apps/mobile`).
+2. **Existing Restaurant Tests Remain Green:** All 84 existing tests stay passing (or are explicitly upgraded with your approval where they tested old defaults like `computeRatioBps(_, 0n) === 0` or HBK canary fallbacks).
+3. **File-First Ingestion Before Partner APIs:** All hotel PMS (Cloudbeds, Mews, Opera, Maestro, legacy motel exports), OTA statements (Expedia, Booking.com, Airbnb, Vrbo), and payroll registers ship with **CSV/PDF file import behind a connector interface first**; live API clients are added only after partner credentials and current vendor API documentation are obtained.
+4. **No Production Pushes or Paid Accounts:** All work runs locally with small, reviewable commits; push/deploy commands are handed to you.
+5. **Untracked Workspace Artifacts Left Untouched:** Existing untracked local files (`CashCall_v2_Audit_Remediation_and_Live_Production_Report.pdf`, `Cashcall_antigravity/`, `docs/audit-artifacts/`, `push_v2_auth_live.command`) will not be modified or staged.
+
+---
+
+## 7. Locked Founder Decisions (`<ask_before_you_build>`) — Confirmed 2026-12-12
+
+All 6 pre-Phase-1 decisions were approved by the founder (`"use your recommendations and start Phase 1" and reprice both seperately as being competitive in the market and little lesser`):
+
+| # | Decision Topic | Locked Decision | Implementation Impact |
+| :---: | :--- | :--- | :--- |
+| **1** | **Tenancy & Money Precision** | **Keep Neon Postgres schema-per-tenant (`tenant_<id>`)** with `FORCE ROW LEVEL SECURITY` + explicit policies on **100% of tenant tables** (41/41) + real PostgreSQL two-tenant CI gate. **Keep `BIGINT` millicents** (`10⁻⁵` USD) internally, enforcing **round half-even** (banker's rounding) at final steps and `null` (displayed as `"No data"`) on every zero denominator. | Single `locations` table with `vertical IN ('RESTAURANT', 'HOTEL')`; zero parallel `property_id`; zero floating point in money paths. |
+| **2** | **Hotel Room Accounting Rules** | USALI 12th Ed. defaults, all configurable per location: **Available Rooms** = `Total − OOO` (`house_use_reduces_available = false` default); **Comp rooms** excluded from paid Occupancy/ADR (`comp_rooms_in_occupancy = false` default); **Resort fees** excluded from Room Revenue (`include_resort_fees_in_room_rev = false` default). Store **both** `netRevparOperating` (ex-OTA) and `netRevparPostOta` (post-OTA commissions). | Stored on `locations` and snapshotted on every `daily_kpi_snapshots` row for exact reproducibility. |
+| **3** | **Business-Day Cutoff** | **Restaurants:** location IANA timezone + configurable cutoff (default `04:00` local). **Hotels:** PMS night-audit date (`night_audit_local_time` default `03:00` local). Never bucket by UTC. | Enforced in `locations` schema and Phase 2/5 ingestion & digest logic. |
+| **4** | **First 2 Hotel PMS Export Formats (Phase 2)** | **Pending real anonymized sample files from founder before Phase 2.** Do not invent a PMS export format. | Phase 1 builds vertical foundation, KPI formulas, RLS, and pricing; we pause before Phase 2 for 2 real PMS sample CSV/PDF files (e.g., Cloudbeds, Opera, Maestro, Mews, or motel PMS). |
+| **5** | **Separate Competitive Pricing Tiers (`packages/pricing-config`)** | Separate competitive pricing for both verticals, positioned slightly below market leaders (Restaurant365 / MarginEdge `$300–$450+`; Hotel M3 / profit tools `$350–$600+`) and below the spec's `$199 / $349–$399` ceiling:<br>• **Restaurants (Annual / M2M):** Core **`$149 / $169`**, Pro **`$219 / $249`**, CPA Wholesale **`$119 / $139`**.<br>• **Hotels & Motels (20–150 keys, Annual / M2M):** Hotel Core **`$179 / $199`**, Hotel Pro **`$299 / $339`**, Hotel CPA Wholesale **`$149 / $169`**. | One single source of truth in `packages/pricing-config/src/index.ts`, mirrored in `packages/control-db/sql/0008_hospitality_v2_plans.sql`, Stripe checkout, and `/pricing`. |
+| **6** | **Fintech Hooks-Only & "Zero-Knowledge" Scrub** | Scrub all user-facing `"Zero-Knowledge"` / `"ZK Vault"` claims across web & mobile → accurate server-side KMS envelope encryption / hardware keystore wording. Label Bill Pay / Net-Terms / GPO / PIP Financing explicitly as **Roadmap / Hooks Only** (zero live money movement or credit). Remove `ten_hbk_canary` special-cases and invented default percentages from live digest/summary paths. | Enforced in Phase 1 with regression tests asserting zero ZK strings and zero fabricated numbers on missing inputs. |
+
+---
+
+## 8. Reconciliation Against Attached PDF (`Master Product & Technical Specification v2.0`)
+
+The attached 5-page PDF aligns closely with the **product vision and feature set** (dual-vertical Restaurants + Hotels & Motels 20–150 keys, 3-tier hotel ingestion, 5 hotel modules, 6:00 AM digest, 5-tab mobile UX + 600dp+ tablets, and `$199 / $349–$399` SaaS pricing), **but directly conflicts with the prompt's `<engineering_rules>` and the live codebase in 6 places** (where `<engineering_rules>` explicitly take precedence):
+
+| # | Conflict | Attached PDF (v2.0) | Prompt `<engineering_rules>` / Codebase | Recommended Resolution |
+| :---: | :--- | :--- | :--- | :--- |
+| **A** | **Database provider** | "PostgreSQL on **Supabase**" (pp. 1, 5) | Keep existing stack (**Neon Serverless PostgreSQL**); `@supabase/supabase-js` is banned in ESLint (`AUD-039`). | **Follow prompt / codebase:** stay on Neon Postgres with full `FORCE RLS` + real Postgres CI test. |
+| **B** | **Hotel entity key** | Separate `property_id` for hotels (p. 1) | *"A hotel is a location with `vertical = 'HOTEL'`; do not create a parallel `property_id` hierarchy."* | **Follow prompt:** single `locations` table with `vertical IN ('RESTAURANT', 'HOTEL')`. |
+| **C** | **"Zero-Knowledge" encryption** | Claims client-side "Zero-Knowledge AES-256" for bank creds & pricing (pp. 1, 2, 5) | Cannot apply to server-synced credentials/OCR/digest; use **server-side KMS envelope encryption** and never call it "zero-knowledge". | **Follow prompt:** KMS envelope encryption + Android Keystore/biometrics; scrub "zero-knowledge" copy. |
+| **D** | **`Net RevPAR` formula** | `RevPAR − (CPOR × Occ%) − Per-Available-Room OTA Commissions` (p. 3) | `RevPAR − (CPOR × Occ%)` (no OTA deduction) | **Store and display both** (`netRevparOperating` ex-OTA and `netRevparPostOta` after OTA commissions, marked `PARTIAL` if OTA payouts are missing) so owners & lenders see the exact bridge. |
+| **E** | **Price-creep threshold & baseline** | `>2% vs. trailing 30-day baseline` (p. 2) | Phase 6 acceptance tests `3%` (`2.9%` silent); codebase defaults to `>3%` (`300 bps`) vs. 90-day median + `$25/wk` floor. | **Keep configurable per location** (default `300 bps` / 90d median, with configurable `baseline_window_days` `30 | 90`). |
+| **F** | **"Completed" claims & marketing honesty** | Claims VLM OCR, Supabase RLS & 35+ locations "Completed" (p. 5); adds dual-vertical ROI calculator (pp. 4–5). | State only what is actually deployed; label roadmap items as roadmap; fintech is hooks-only (no live money movement or credit). | **Follow prompt:** build honest, labeled roadmap copy + clearly labeled illustrative ROI calculator (if wanted in web phase), zero unverified claims. |
+
