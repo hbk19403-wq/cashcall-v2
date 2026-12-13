@@ -45,6 +45,8 @@ jobs:
         run: npx vitest run tests/phase4
       - name: Phase 5 — Dual-Vertical 6:00 AM Local-Time Digest (DST, Redaction & Idempotency)
         run: npx vitest run tests/phase5
+      - name: Phase 6 — Alerts & Anomaly Detection (Pack-Size Shrink, 2.9% vs 3%, Utility & OT Drift)
+        run: npx vitest run tests/phase6
       - name: Next.js Production Build
         run: npm run build:web
 
