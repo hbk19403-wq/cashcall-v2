@@ -41,6 +41,8 @@ jobs:
         run: npx vitest run tests/phase2
       - name: Phase 3 — Hotel Cost Side (Utility Accruals, OpEx/CapEx-PIP & Housekeeping)
         run: npx vitest run tests/phase3
+      - name: Phase 4 — OTA/VCC & Restaurant 3PD Delivery Payout Reconciliation
+        run: npx vitest run tests/phase4
       - name: Next.js Production Build
         run: npm run build:web
 

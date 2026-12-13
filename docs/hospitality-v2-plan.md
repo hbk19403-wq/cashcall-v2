@@ -1,6 +1,6 @@
 # CashCall v2.0 — Two-Vertical Hospitality Platform Plan (Restaurants + Hotels & Motels)
 
-**Document Status:** Phase 3 Complete (Verified Locally — Ready for Review & Phase 4 Go-Ahead)
+**Document Status:** Phase 4 Complete (Verified Locally — Ready for Review & Phase 5 Go-Ahead)
 **Repository Baseline Commit:** `d09e9f8` (`main`, 2026-12-12)
 **Author:** Principal Engineering Review
 
@@ -150,12 +150,20 @@ All existing checks were executed directly against the repository before making 
   - `8d9f52a`: Built hotel cost accrual, housekeeping timeclock/bi-weekly payroll CSV parser, minutes-per-room threshold evaluator (`>= alertThreshold` tenths, silent below threshold and on 0 rooms), and daily CPOR / Operating Net RevPAR snapshot recomputation engine (`packages/integrations/src/hotel-costs/`).
   - `da8c0a5`: Added 30-day realistic fixture month (`tests/fixtures/pms/housekeeping-timeclock-nov-2026.csv`) and mutation-verified acceptance suite (`tests/phase3/hotel-cost-side.test.ts`), proving zero single-day electric-bill CPOR spike, exact `OpEx + CapEx/PIP` reconciliation, CapEx exclusion from CPOR, and exact `34.9 vs. 35.0` min/checkout-eq threshold firing.
   - `bfd2825`: Built Neon PostgreSQL tenant-silo repository (`apps/web/src/lib/hotel-costs-repo.ts`), private API routes (`POST /api/hotel/costs/invoices`, `POST /api/hotel/costs/housekeeping`, `GET /api/hotel/costs/summary`), upgraded `/dashboard/hotel` UI (`HotelCostAndHousekeepingPanel.tsx`, `HotelNightAuditWorkspace.tsx` showing OpEx vs. CapEx/PIP totals, CPOR, Operating Net RevPAR, and housekeeping flags with zero browser money math), and API acceptance tests (`tests/phase3/hotel-costs-api.test.ts`).
-- **Remaining Unverified Item:** Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` (`47/47` tenant tables) requires local Docker/`psql` or GitHub Actions CI; `bash -n` and the static DDL RLS CI gate both pass locally.
+  - `625bff3`: Recorded Phase 3 completion and added Phase 3 CI gate.
+- **Phase 3 Production Deploy Verified:** Pushed by founder (`625bff3`) and live on Vercel (`dpl_FbvDzUMutNpLje7PAd5bvbEfRwrB`, `READY`); `migrate-control-plane.ts` applied `0005_hotel_costs_and_accruals.sql` cleanly on Neon (`47/47` tenant tables with `FORCE RLS`).
+- **Remaining Unverified Item:** Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` requires local Docker/`psql` or GitHub Actions CI.
 
-### Phase 4: OTA & Delivery Payout Reconciliation
-- **Schema (`0006_payout_reconciliation.sql`):** `ota_payout_statements`, `ota_payout_lines` (Expedia, Booking.com, Airbnb, Vrbo, merchant processor), `delivery_payout_statements` (DoorDash, Uber Eats, Grubhub), `payout_reconciliation_mismatches` (typed: `UNCHARGED_VCC`, `COMMISSION_CREEP`, `NOSHOW_DISPUTE`, `WITHHELD_REFUND`, `TAX_DISCREPANCY`, `UNMATCHED_PAYOUT`, `UNMATCHED_FOLIO`, `CLEAN_MATCH`) — all with `FORCE RLS` and idempotency keys.
-- **Reconciliation Engine (`packages/integrations/src/reconciliation/`):** File-first CSV/PDF statement parsers behind connector interfaces; matches Booking.com/Expedia VCCs to `hotel_folios` and checks contracted commission rates (15–25% configurable per channel); matches restaurant 3PD payouts to `delivery_channel_daily_sales` & POS sales tax. Never silently drops unmatched rows.
-- **Acceptance:** Fixtures covering an uncharged virtual card, commission above contracted rate, no-show dispute, clean match, and unmatched item — all classified with exact cent amounts and evidence pointers.
+### Phase 4: OTA & Delivery Payout Reconciliation *(Completed 2026-12-13)*
+- **Completed Commits:**
+  - `dc6216c`: Added `packages/tenant-db/sql/0006_payout_reconciliation.sql` (`ota_payout_statements`, `ota_payout_lines`, `delivery_payout_statements`, `payout_reconciliation_mismatches`) with SHA-256 idempotency, zero float columns, and `ENABLE + FORCE ROW LEVEL SECURITY` (**51/51 tenant tables = 100% FORCE RLS**); updated `schema.ts`, `tenant-silo.ts`, `migrate-control-plane.ts`, `verify-postgres-rls.sh`, and `tests/phase1/rls-enforcement.test.ts`.
+  - `c456c39`: Built file-first CSV connectors behind `OtaPayoutConnector` & `DeliveryPayoutConnector` plus deterministic reconciliation engines in `packages/integrations/src/reconciliation/`:
+    - **Hotel OTA & VCC (`ota-reconciliation.ts`):** Matches Expedia, Booking.com, Airbnb, Vrbo, and Card Processor payouts against `hotel_folios`, detecting `UNCHARGED_VCC`, `PARTIAL_VCC_CHARGE`, `COMMISSION_CREEP`, `NOSHOW_DISPUTE`, `CANCELLATION_DISPUTE`, `UNMATCHED_PAYOUT_LINE`, `UNMATCHED_FOLIO`, and `CLEAN_MATCH`, plus computing `otaCommissionsByDate` for **Post-OTA Net RevPAR**.
+    - **Restaurant 3PD Delivery & Tax (`delivery-reconciliation.ts`):** Matches DoorDash, Uber Eats, and Grubhub payouts against POS `delivery_channel_daily_sales` & store `sales_tax_bps`, detecting `COMMISSION_CREEP`, `WITHHELD_REFUND`, `TAX_DISCREPANCY`, `GROSS_SALES_MISMATCH`, `UNMATCHED_PAYOUT_LINE`, `UNMATCHED_POS_CHANNEL_DAY`, and `CLEAN_MATCH`.
+    - Both connectors enforce exact per-line & statement-total reconciliation (`0n` diff — write nothing on failure) and log field names & types ONLY (`summarizePayloadShape`) on unrecognized shapes.
+  - `da4edf4`: Added realistic CSV fixtures (`tests/fixtures/reconciliation/ota-payout-statement-2026-10.csv`, `doordash-payout-2026-10.csv`) and mutation-verified acceptance tests (`tests/phase4/payout-reconciliation.test.ts`).
+  - `2188516`: Built Neon RLS repository (`apps/web/src/lib/reconciliation-repo.ts`), wired `ota_payout_lines` into `hotel-costs-repo.ts` to persist **Post-OTA Net RevPAR** on `daily_kpi_snapshots`, added private API routes (`POST /api/reconciliation/ota`, `POST /api/reconciliation/delivery`, `GET /api/reconciliation/mismatches`), added dual-vertical UI (`PayoutReconciliationPanel.tsx`, `/dashboard/reconciliation`, wired into `/dashboard/hotel` & `AppShell.tsx`), and added API tests (`tests/phase4/payout-reconciliation-api.test.ts`).
+- **Remaining Unverified Item:** Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` (`51/51` tenant tables) requires local Docker/`psql` or GitHub Actions CI; `bash -n` and the static DDL RLS CI gate both pass locally.
 
 ### Phase 5: Dual-Vertical 6:00 AM Local-Time Digest (SMS, WhatsApp & Email)
 - **Schema (`0007_digest_dispatch.sql`):** `digest_dispatch_log` (`UNIQUE (user_id, location_id, business_date, channel)` for strict idempotency), per-user `daily_brief_local_time` (default `06:00`), role redaction rules (`CHEF` / `HOUSEKEEPING_LEAD` see operational metrics only, never payroll/profit PII).
