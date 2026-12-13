@@ -694,7 +694,10 @@ export const notificationPreferences = pgTable(
     whatsappPhoneE164: text("whatsapp_phone_e164"),
     smsFallbackEnabled: boolean("sms_fallback_enabled").notNull().default(true),
     emailEnabled: boolean("email_enabled").notNull().default(true),
-    dailyBriefLocalTime: time("daily_brief_local_time").notNull().default("07:00:00"),
+    dailyBriefLocalTime: time("daily_brief_local_time").notNull().default("06:00:00"),
+    skipWhenPartial: boolean("skip_when_partial").notNull().default(false),
+    timezoneOverride: text("timezone_override"),
+    smsPhoneE164: text("sms_phone_e164"),
     alertOnPriceSpike: boolean("alert_on_price_spike").notNull().default(true),
     alertOnOvertime: boolean("alert_on_overtime").notNull().default(true),
     alertOnApApproval: boolean("alert_on_ap_approval").notNull().default(true)
@@ -1225,6 +1228,39 @@ export const payoutReconciliationMismatches = pgTable(
   ]
 );
 
+export const digestDispatchLog = pgTable(
+  "digest_dispatch_log",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    userId: text("user_id").notNull(),
+    userRole: text("user_role").notNull(),
+    vertical: text("vertical").notNull(),
+    businessDate: date("business_date").notNull(),
+    channel: text("channel").notNull(),
+    dayState: text("day_state").notNull(),
+    status: text("status").notNull(),
+    recipientAddress: text("recipient_address").notNull(),
+    localSendTime: time("local_send_time").notNull().default("06:00:00"),
+    locationTimezone: text("location_timezone").notNull(),
+    providerMessageId: text("provider_message_id"),
+    deepLinkUrl: text("deep_link_url").notNull(),
+    redactedFields: text("redacted_fields").array().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_digest_dispatch_idempotency").on(
+      t.userId,
+      t.locationId,
+      t.businessDate,
+      t.channel
+    ),
+    index("idx_digest_dispatch_loc_date").on(t.locationId, t.businessDate, t.createdAt)
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -1279,7 +1315,8 @@ export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
   "ota_payout_statements",
   "ota_payout_lines",
   "delivery_payout_statements",
-  "payout_reconciliation_mismatches"
+  "payout_reconciliation_mismatches",
+  "digest_dispatch_log"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [

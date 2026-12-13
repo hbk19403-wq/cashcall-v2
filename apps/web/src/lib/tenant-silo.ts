@@ -162,7 +162,8 @@ function locateTenantSqlFiles(): string[] {
         "0003_hospitality_v2_foundation.sql",
         "0004_hotel_night_audit.sql",
         "0005_hotel_costs_and_accruals.sql",
-        "0006_payout_reconciliation.sql"
+        "0006_payout_reconciliation.sql",
+        "0007_digest_dispatch.sql"
       ]
         .map((f) => path.join(dir, f))
         .filter((p) => fs.existsSync(p));
