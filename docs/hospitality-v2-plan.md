@@ -1,6 +1,6 @@
 # CashCall v2.0 — Two-Vertical Hospitality Platform Plan (Restaurants + Hotels & Motels)
 
-**Document Status:** Phase 4 Complete (Verified Locally — Ready for Review & Phase 5 Go-Ahead)
+**Document Status:** Phase 5 Complete (Verified Locally — Ready for Review & Phase 6 Go-Ahead)
 **Repository Baseline Commit:** `d09e9f8` (`main`, 2026-12-12)
 **Author:** Principal Engineering Review
 
@@ -163,14 +163,17 @@ All existing checks were executed directly against the repository before making 
     - Both connectors enforce exact per-line & statement-total reconciliation (`0n` diff — write nothing on failure) and log field names & types ONLY (`summarizePayloadShape`) on unrecognized shapes.
   - `da4edf4`: Added realistic CSV fixtures (`tests/fixtures/reconciliation/ota-payout-statement-2026-10.csv`, `doordash-payout-2026-10.csv`) and mutation-verified acceptance tests (`tests/phase4/payout-reconciliation.test.ts`).
   - `2188516`: Built Neon RLS repository (`apps/web/src/lib/reconciliation-repo.ts`), wired `ota_payout_lines` into `hotel-costs-repo.ts` to persist **Post-OTA Net RevPAR** on `daily_kpi_snapshots`, added private API routes (`POST /api/reconciliation/ota`, `POST /api/reconciliation/delivery`, `GET /api/reconciliation/mismatches`), added dual-vertical UI (`PayoutReconciliationPanel.tsx`, `/dashboard/reconciliation`, wired into `/dashboard/hotel` & `AppShell.tsx`), and added API tests (`tests/phase4/payout-reconciliation-api.test.ts`).
-- **Remaining Unverified Item:** Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` (`51/51` tenant tables) requires local Docker/`psql` or GitHub Actions CI; `bash -n` and the static DDL RLS CI gate both pass locally.
+  - `447608f`: Recorded Phase 4 completion and added Phase 4 CI gate.
+- **Phase 4 Production Deploy Verified:** Pushed by founder (`447608f`) and live on Vercel (`dpl_4YiC7VgK9tDG8seHkgQNAzyAskAM`, `READY`); `migrate-control-plane.ts` applied `0006_payout_reconciliation.sql` cleanly on Neon (`51/51` tenant tables with `FORCE RLS`).
+- **Remaining Unverified Item:** Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` requires local Docker/`psql` or GitHub Actions CI.
 
-### Phase 5: Dual-Vertical 6:00 AM Local-Time Digest (SMS, WhatsApp & Email)
-- **Schema (`0007_digest_dispatch.sql`):** `digest_dispatch_log` (`UNIQUE (user_id, location_id, business_date, channel)` for strict idempotency), per-user `daily_brief_local_time` (default `06:00`), role redaction rules (`CHEF` / `HOUSEKEEPING_LEAD` see operational metrics only, never payroll/profit PII).
-- **Engine:** Reads **exclusively** from persisted `daily_kpi_snapshots` (zero computation in message renderers; zero invented fallback numbers!). Skips or marks `PARTIAL` (naming missing inputs) when data is missing.
-- **Hotel Digest Format:** `Occupancy`, `ADR`, `RevPAR`, `CPOR`, `Net RevPAR`, top payout mismatch, top utility/price spike, with verified deep links.
-- **Cron/Worker:** Fix `daily-profit-brief` cron bug (`tenant_memberships`), switch to hourly/15-min UTC trigger evaluating each location's IANA timezone + DST transitions.
-- **Acceptance:** Missing data skips or marks `PARTIAL` with zero invented numbers; duplicate cron invocations send at most once per `(user, location, day, channel)`; unit tests across ≥4 US timezones (`America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`) plus spring-forward & fall-back DST boundaries.
+### Phase 5: Dual-Vertical 6:00 AM Local-Time Digest (SMS, WhatsApp & Email) *(Completed 2026-12-13)*
+- **Completed Commits:**
+  - `7dcb371`: Added `packages/tenant-db/sql/0007_digest_dispatch.sql` introducing `digest_dispatch_log` (`UNIQUE (user_id, location_id, business_date, channel)` for strict database-enforced idempotency) and extending `notification_preferences` (`daily_brief_local_time` default `06:00:00`, `skip_when_partial`, `timezone_override`, `sms_phone_e164`) with `ENABLE + FORCE ROW LEVEL SECURITY` (**52/52 tenant tables = 100% FORCE RLS**); updated `schema.ts`, `tenant-silo.ts`, `migrate-control-plane.ts`, `verify-postgres-rls.sh`, and `tests/phase1/rls-enforcement.test.ts`.
+  - `cd86d41`: Built pure IANA timezone/DST scheduler (`packages/integrations/src/digest/timezone-scheduler.ts` — zero UTC bucketing, handles 5+ US zones, business-day cutoffs/night-audit times, Spring Forward 23h days & skipped-hour catchup, and Fall Back 25h days) + pure snapshot-only dual-vertical digest engine (`packages/integrations/src/digest/snapshot-digest.ts` — zero math in rendering, skips missing/`UNSYNCED` snapshots, marks `PARTIAL` with named missing inputs, distinct `CLOSED`/`ZERO_ACTIVITY`, role-based redaction for `GM`/`CHEF`/`AP_CLERK`/`VIEWER`, verified HTTPS deep links, HTML escaping, and idempotent `dispatchDualVerticalDigests`).
+  - `b60b6ba`: Added mutation-verified Phase 5 acceptance tests (`tests/phase5/dual-vertical-digest.test.ts`) across 5 US timezones (`America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`, `America/Phoenix`) + 2026 Spring Forward & Fall Back DST boundaries, role redaction, missing/partial rules, and strict idempotency.
+  - `46d5baf`: Built Neon RLS digest repository (`apps/web/src/lib/digest-repo.ts`), migrated `GET`/`POST /api/settings/notifications` off server memory to PostgreSQL `notification_preferences` (strict `requireSession` + IANA timezone validation), upgraded `GET /api/cron/daily-profit-brief` to dispatch both Hotel & Restaurant stored snapshots idempotently per local send window, upgraded `GET /api/notifications/digest-preview` & `WhatsAppSettingsForm.tsx`, and added API acceptance tests (`tests/phase5/digest-api.test.ts`).
+- **Remaining Unverified Items:** (1) Live PostgreSQL 16 execution of `scripts/verify-postgres-rls.sh` (`52/52` tables) requires local Docker/`psql` or GitHub Actions CI; (2) `vercel.json` retains `"0 11 * * *"` so Vercel Hobby deployments stay valid — switch to `"0 * * * *"` (or `"*/15 * * * *"`) on Vercel Pro or an external scheduler calling `/api/cron/daily-profit-brief` with `Bearer $CRON_SECRET` to trigger every US timezone at exact local 6:00 AM.
 
 ### Phase 6: Alerts & Anomaly Detection (Both Verticals)
 - **Price Creep & Pack-Size Normalization:** Detect unit-cost creep even when case price is unchanged and pack size shrinks (e.g., 40 lb → 36 lb case); honor exact threshold boundary (`2.9%` does not alert at `3.0%` threshold); never alert on `0` or missing baseline.

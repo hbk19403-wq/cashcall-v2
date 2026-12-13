@@ -43,6 +43,8 @@ jobs:
         run: npx vitest run tests/phase3
       - name: Phase 4 — OTA/VCC & Restaurant 3PD Delivery Payout Reconciliation
         run: npx vitest run tests/phase4
+      - name: Phase 5 — Dual-Vertical 6:00 AM Local-Time Digest (DST, Redaction & Idempotency)
+        run: npx vitest run tests/phase5
       - name: Next.js Production Build
         run: npm run build:web
 
