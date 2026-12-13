@@ -29,6 +29,8 @@ export type DigestChannel = "EMAIL" | "WHATSAPP" | "SMS";
 export type DigestUserRole =
   | "OWNER"
   | "CPA_ADVISOR"
+  | "CPA_READONLY"
+  | "LENDER_VIEWER"
   | "MULTI_UNIT_DIRECTOR"
   | "GM"
   | "CHEF"
@@ -128,6 +130,8 @@ export function getRedactedFieldsForRole(
   switch (role) {
     case "OWNER":
     case "CPA_ADVISOR":
+    case "CPA_READONLY":
+    case "LENDER_VIEWER":
     case "MULTI_UNIT_DIRECTOR":
       return [];
     case "GM":

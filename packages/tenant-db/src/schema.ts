@@ -79,6 +79,12 @@ export const accountingPeriods = pgTable(
     periodStart: date("period_start").notNull(),
     periodEnd: date("period_end").notNull(),
     status: text("status").notNull().default("OPEN"),
+    vertical: text("vertical").notNull().default("RESTAURANT"),
+    revenueTotalMillicents: bigint("revenue_total_millicents", { mode: "bigint" }).notNull().default(0n),
+    opexTotalMillicents: bigint("opex_total_millicents", { mode: "bigint" }).notNull().default(0n),
+    capexPipTotalMillicents: bigint("capex_pip_total_millicents", { mode: "bigint" }).notNull().default(0n),
+    taxTotalMillicents: bigint("tax_total_millicents", { mode: "bigint" }).notNull().default(0n),
+    controlHashPayloadJson: jsonb("control_hash_payload_json").notNull().default({}),
     lockedByUserId: text("locked_by_user_id"),
     lockedAt: timestamp("locked_at", { withTimezone: true }),
     ledgerSha256Checksum: char("ledger_sha256_checksum", { length: 64 })

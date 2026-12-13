@@ -164,7 +164,8 @@ function locateTenantSqlFiles(): string[] {
         "0005_hotel_costs_and_accruals.sql",
         "0006_payout_reconciliation.sql",
         "0007_digest_dispatch.sql",
-        "0008_anomaly_alerts.sql"
+        "0008_anomaly_alerts.sql",
+        "0009_cpa_readonly_and_exports.sql"
       ]
         .map((f) => path.join(dir, f))
         .filter((p) => fs.existsSync(p));
@@ -215,6 +216,9 @@ export async function provisionTenantSiloSchema(params: {
     .catch(() => null);
   await sql
     .query(`ALTER FUNCTION "${schemaName}".app_can_access_location(TEXT) SET search_path = "${schemaName}", public`)
+    .catch(() => null);
+  await sql
+    .query(`ALTER FUNCTION "${schemaName}".app_can_mutate_tenant_data() SET search_path = "${schemaName}", public`)
     .catch(() => null);
 
   // Seed starter locations (capped at 25 initial rows to keep signup fast; org can add up to 500)

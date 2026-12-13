@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE,
   classifyPath,
   isEmailAllowlistedForAdmin,
+  isReadOnlyRole,
   isSecretUsable,
   readBearerToken,
   verifySession
@@ -100,6 +101,26 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       }
       return applySecurityHeaders(NextResponse.redirect(new URL("/dashboard", req.url), 307));
     }
+  }
+
+  // Layer 2 Read-Only Role Barrier: CPA_READONLY, LENDER_VIEWER & VIEWER may NEVER mutate state via API
+  if (
+    session &&
+    access === "protected-api" &&
+    isReadOnlyRole(session.role) &&
+    req.method !== "GET" &&
+    req.method !== "HEAD" &&
+    req.method !== "OPTIONS"
+  ) {
+    const res = NextResponse.json(
+      {
+        error: "READ_ONLY_ROLE_FORBIDDEN",
+        message: `Role ${session.role} is strictly read-only and cannot perform ${req.method} requests.`
+      },
+      { status: 403 }
+    );
+    res.headers.set("Cache-Control", "no-store");
+    return applySecurityHeaders(res);
   }
 
   if (session) {

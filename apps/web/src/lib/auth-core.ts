@@ -14,9 +14,32 @@ export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 export const MIN_SECRET_LENGTH = 32;
 
 export type SessionRole =
-  | "OWNER" | "CPA_ADVISOR" | "MULTI_UNIT_DIRECTOR" | "GM" | "CHEF" | "AP_CLERK" | "VIEWER";
+  | "OWNER"
+  | "CPA_ADVISOR"
+  | "CPA_READONLY"
+  | "LENDER_VIEWER"
+  | "MULTI_UNIT_DIRECTOR"
+  | "GM"
+  | "CHEF"
+  | "AP_CLERK"
+  | "VIEWER";
 
-const ROLES: readonly string[] = ["OWNER", "CPA_ADVISOR", "MULTI_UNIT_DIRECTOR", "GM", "CHEF", "AP_CLERK", "VIEWER"];
+const ROLES: readonly string[] = [
+  "OWNER",
+  "CPA_ADVISOR",
+  "CPA_READONLY",
+  "LENDER_VIEWER",
+  "MULTI_UNIT_DIRECTOR",
+  "GM",
+  "CHEF",
+  "AP_CLERK",
+  "VIEWER"
+];
+
+/** Strictly read-only roles blocked from ALL mutating API methods and DB writes. */
+export function isReadOnlyRole(role: SessionRole | string | null | undefined): boolean {
+  return role === "CPA_READONLY" || role === "LENDER_VIEWER" || role === "VIEWER";
+}
 
 export interface SessionClaims {
   /** Session id (row in auth_sessions is keyed by its SHA-256). */

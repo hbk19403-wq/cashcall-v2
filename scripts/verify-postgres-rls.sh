@@ -44,7 +44,8 @@ for SCHEMA in tenant_ten_alpha tenant_ten_bravo; do
     packages/tenant-db/sql/0005_hotel_costs_and_accruals.sql \
     packages/tenant-db/sql/0006_payout_reconciliation.sql \
     packages/tenant-db/sql/0007_digest_dispatch.sql \
-    packages/tenant-db/sql/0008_anomaly_alerts.sql
+    packages/tenant-db/sql/0008_anomaly_alerts.sql \
+    packages/tenant-db/sql/0009_cpa_readonly_and_exports.sql
   do
     $PSQL <<SQL
 SET search_path TO ${SCHEMA}, public;
@@ -56,6 +57,7 @@ SQL
 ALTER FUNCTION ${SCHEMA}.enforce_open_accounting_period() SET search_path = ${SCHEMA}, public;
 ALTER FUNCTION ${SCHEMA}.app_is_authorized_tenant_session() SET search_path = ${SCHEMA}, public;
 ALTER FUNCTION ${SCHEMA}.app_can_access_location(TEXT) SET search_path = ${SCHEMA}, public;
+ALTER FUNCTION ${SCHEMA}.app_can_mutate_tenant_data() SET search_path = ${SCHEMA}, public;
 GRANT USAGE ON SCHEMA ${SCHEMA} TO cashcall_app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO cashcall_app_user;
 SQL
@@ -183,6 +185,22 @@ BEGIN
   IF v_cnt <> 0 THEN
     RAISE EXCEPTION 'INTRA_TENANT_GM_BREACH on daily_kpi_snapshots: saw % rows from loc_a2!', v_cnt;
   END IF;
+
+  -- 4b. CPA_READONLY sees tenant-wide rows on SELECT but MUST be rejected on INSERT by RESTRICTIVE RLS!
+  PERFORM set_config('app.role', 'CPA_READONLY', true);
+  PERFORM set_config('app.allowed_locations', '', true);
+  SELECT count(*) INTO v_cnt FROM tenant_ten_alpha.locations;
+  IF v_cnt <> 2 THEN
+    RAISE EXCEPTION 'CPA_READONLY_SELECT_MISMATCH: expected 2, got %', v_cnt;
+  END IF;
+  BEGIN
+    INSERT INTO tenant_ten_alpha.locations (id, code, name, timezone, state_code, sales_tax_bps, vertical)
+    VALUES ('loc_bad_ro', 'BAD-RO', 'Illegal Write', 'America/New_York', 'GA', 800, 'RESTAURANT');
+    RAISE EXCEPTION 'CPA_READONLY_WRITE_BREACH: INSERT should have been blocked by RESTRICTIVE RLS!';
+  EXCEPTION WHEN insufficient_privilege THEN
+    -- Expected RLS violation (SQLSTATE 42501)
+    NULL;
+  END;
 
   -- 4. Authorized Tenant Alpha OWNER -> sees both locations (2) and snapshot (1)
   PERFORM set_config('app.role', 'OWNER', true);

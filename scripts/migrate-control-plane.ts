@@ -200,6 +200,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0008_hospitality_v2_plans.sql"
   );
+  const readonlyRolesSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0009_readonly_cpa_lender_roles.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -231,6 +235,10 @@ async function main(): Promise<void> {
   const tenantAnomalyAlertsPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0008_anomaly_alerts.sql"
+  );
+  const tenantCpaReadonlyPath = path.resolve(
+    __dirname,
+    "../packages/tenant-db/sql/0009_cpa_readonly_and_exports.sql"
   );
 
   const sql = neon(dbUrl);
@@ -282,6 +290,12 @@ async function main(): Promise<void> {
       await sql.query(stmt);
     }
   }
+  if (fs.existsSync(readonlyRolesSqlPath)) {
+    const rrStatements = splitPostgresStatements(fs.readFileSync(readonlyRolesSqlPath, "utf8"));
+    for (const stmt of rrStatements) {
+      await sql.query(stmt);
+    }
+  }
 
   // 2. Provision isolated HBK Canary Tenant Silo schema (`tenant_hbk`) with all 41 tables, indexes, 100% FORCE RLS & triggers
   await sql.query("CREATE SCHEMA IF NOT EXISTS tenant_hbk");
@@ -293,7 +307,8 @@ async function main(): Promise<void> {
     ...(fs.existsSync(tenantHotelCostsPath) ? [tenantHotelCostsPath] : []),
     ...(fs.existsSync(tenantPayoutReconcilPath) ? [tenantPayoutReconcilPath] : []),
     ...(fs.existsSync(tenantDigestDispatchPath) ? [tenantDigestDispatchPath] : []),
-    ...(fs.existsSync(tenantAnomalyAlertsPath) ? [tenantAnomalyAlertsPath] : [])
+    ...(fs.existsSync(tenantAnomalyAlertsPath) ? [tenantAnomalyAlertsPath] : []),
+    ...(fs.existsSync(tenantCpaReadonlyPath) ? [tenantCpaReadonlyPath] : [])
   ];
   for (const tf of tenantFiles) {
     const tenantStatements = splitPostgresStatements(fs.readFileSync(tf, "utf8"));
@@ -324,6 +339,11 @@ async function main(): Promise<void> {
   await sql.query(
     "ALTER FUNCTION tenant_hbk.app_can_access_location(TEXT) SET search_path = tenant_hbk, public"
   );
+  await sql
+    .query(
+      "ALTER FUNCTION tenant_hbk.app_can_mutate_tenant_data() SET search_path = tenant_hbk, public"
+    )
+    .catch(() => null);
 
   // 3. Seed HBK Canary Tenant #1 in Control Plane (idempotent)
   await sql`
