@@ -1,0 +1,7 @@
+Business Date,Channel,Payout Batch ID,Order Count,Gross Sales,Marketplace Tax,Tax Remitted By Platform,Commission,Promo Discount,Withheld Refunds,Adjustments,Net Payout
+2026-10-14,DoorDash,DD-BATCH-1014,28,$1000.00,$89.00,YES,$250.00,$0.00,$0.00,$0.00,$750.00
+2026-10-15,DoorDash,DD-BATCH-1015,54,$2000.00,$178.00,YES,$570.00,$0.00,$0.00,$0.00,$1430.00
+2026-10-16,DoorDash,DD-BATCH-1016,26,$1000.00,$89.00,YES,$250.00,$0.00,$64.50,$0.00,$685.50
+2026-10-17,DoorDash,DD-BATCH-1017,29,$1000.00,$60.00,YES,$250.00,$0.00,$0.00,$0.00,$750.00
+2026-10-19,DoorDash,DD-BATCH-1019,14,$500.00,$44.50,YES,$125.00,$0.00,$0.00,$0.00,$375.00
+TOTAL,DoorDash,TOTAL,151,$5500.00,$460.50,YES,$1445.00,$0.00,$64.50,$0.00,$3990.50
