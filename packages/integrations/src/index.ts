@@ -5,3 +5,4 @@ export * from "./fleet-and-fintech.js";
 export * from "./pms/index.js";
 export * from "./hotel-costs/index.js";
 export * from "./reconciliation/index.js";
+export * from "./digest/index.js";
