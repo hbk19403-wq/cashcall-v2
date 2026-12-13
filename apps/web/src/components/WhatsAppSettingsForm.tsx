@@ -5,9 +5,13 @@ import React, { useEffect, useState } from "react";
 interface DigestPreviewPayload {
   readonly isLiveData: boolean;
   readonly showingSample: boolean;
+  readonly vertical?: "HOTEL" | "RESTAURANT";
+  readonly dayState?: string;
+  readonly missingInputs?: readonly string[];
+  readonly redactedFields?: readonly string[];
   readonly restaurantName: string;
   readonly businessDate: string;
-  readonly metrics: {
+  readonly metrics?: {
     readonly netSales: string;
     readonly grossProfit: string;
     readonly grossMarginPct: string;
@@ -21,8 +25,13 @@ interface DigestPreviewPayload {
 }
 
 export function WhatsAppSettingsForm() {
-  const [phone, setPhone] = useState("+14045550199");
+  const [phone, setPhone] = useState("");
   const [time, setTime] = useState("06:00");
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false);
+  const [smsEnabled, setSmsEnabled] = useState(false);
+  const [skipWhenPartial, setSkipWhenPartial] = useState(false);
+  const [timezoneOverride, setTimezoneOverride] = useState("");
   const [thresholdBps, setThresholdBps] = useState(300);
   const [savedMsg, setSavedMsg] = useState("");
   const [sendingTest, setSendingTest] = useState(false);
@@ -33,10 +42,32 @@ export function WhatsAppSettingsForm() {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch("/api/notifications/digest-preview", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as DigestPreviewPayload;
-        if (!cancelled) setPreview(data);
+        const [prefRes, prevRes] = await Promise.all([
+          fetch("/api/settings/notifications", { cache: "no-store" }),
+          fetch("/api/notifications/digest-preview", { cache: "no-store" })
+        ]);
+        if (!cancelled && prefRes.ok) {
+          const p = (await prefRes.json()) as {
+            whatsappEnabled?: boolean;
+            whatsappPhoneE164?: string;
+            smsFallbackEnabled?: boolean;
+            emailEnabled?: boolean;
+            dailyBriefLocalTime?: string;
+            skipWhenPartial?: boolean;
+            timezoneOverride?: string | null;
+          };
+          setPhone(p.whatsappPhoneE164 ?? "");
+          setTime(p.dailyBriefLocalTime ?? "06:00");
+          setEmailEnabled(p.emailEnabled ?? true);
+          setWhatsappEnabled(p.whatsappEnabled ?? false);
+          setSmsEnabled(p.smsFallbackEnabled ?? false);
+          setSkipWhenPartial(p.skipWhenPartial ?? false);
+          setTimezoneOverride(p.timezoneOverride ?? "");
+        }
+        if (!cancelled && prevRes.ok) {
+          const data = (await prevRes.json()) as DigestPreviewPayload;
+          setPreview(data);
+        }
       } catch {
         /* non-blocking */
       }
@@ -52,19 +83,23 @@ export function WhatsAppSettingsForm() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        whatsappEnabled: true,
+        whatsappEnabled,
         whatsappPhoneE164: phone,
-        smsFallbackEnabled: true,
-        emailEnabled: true,
+        smsFallbackEnabled: smsEnabled,
+        smsPhoneE164: phone,
+        emailEnabled,
         dailyBriefLocalTime: time,
+        skipWhenPartial,
+        timezoneOverride: timezoneOverride || null,
         priceAlertThresholdBps: thresholdBps,
         minWeeklyImpactUsd: "25.00"
       })
     });
     if (res.ok) {
-      setSavedMsg(`Saved: Daily WhatsApp, SMS & Email Profit Digest at ${time} local time to ${phone} (> ${(thresholdBps / 100).toFixed(1)}% alert threshold).`);
+      setSavedMsg(`Saved in PostgreSQL: Daily Digest at ${time} local time${timezoneOverride ? ` (${timezoneOverride})` : " (location timezone)"}.`);
     } else {
-      setSavedMsg("Validation failed: ensure phone is valid E.164 (e.g. +14045550199).");
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      setSavedMsg(`Validation failed (${err.error ?? res.status}): check E.164 phone (e.g. +14045550199) and HH:MM time.`);
     }
   }
 
@@ -113,6 +148,17 @@ export function WhatsAppSettingsForm() {
             <input className="cc-input" value={time} onChange={(e) => setTime(e.target.value)} />
           </label>
           <label>
+            <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 4 }}>IANA Timezone Override (Optional)</div>
+            <select className="cc-select" value={timezoneOverride} onChange={(e) => setTimezoneOverride(e.target.value)}>
+              <option value="">Use Location Timezone (Recommended)</option>
+              <option value="America/New_York">America/New_York (ET)</option>
+              <option value="America/Chicago">America/Chicago (CT)</option>
+              <option value="America/Denver">America/Denver (MT)</option>
+              <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
+              <option value="America/Phoenix">America/Phoenix (MST No-DST)</option>
+            </select>
+          </label>
+          <label>
             <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 4 }}>Price Spike Threshold (bps, default 300 = 3.0%)</div>
             <input
               className="cc-input"
@@ -121,6 +167,12 @@ export function WhatsAppSettingsForm() {
               onChange={(e) => setThresholdBps(Number(e.target.value))}
             />
           </label>
+        </div>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", margin: "12px 0", fontSize: 13, color: "#cbd5e1" }}>
+          <label><input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} /> Email Brief</label>
+          <label><input type="checkbox" checked={whatsappEnabled} onChange={(e) => setWhatsappEnabled(e.target.checked)} /> WhatsApp (Twilio)</label>
+          <label><input type="checkbox" checked={smsEnabled} onChange={(e) => setSmsEnabled(e.target.checked)} /> SMS Fallback</label>
+          <label><input type="checkbox" checked={skipWhenPartial} onChange={(e) => setSkipWhenPartial(e.target.checked)} /> Skip send if snapshot is Partial</label>
         </div>
         <button type="submit" className="cc-btn-primary">Save Daily Profit Digest Settings</button>
         {savedMsg && <p style={{ color: "#34d399", fontSize: 13, marginBottom: 0 }}>{savedMsg}</p>}
@@ -156,38 +208,40 @@ export function WhatsAppSettingsForm() {
             </div>
           )}
 
-          <div className="cc-grid" style={{ marginBottom: 14 }}>
-            <div style={{ background: "#064e3b", border: "1px solid #10b981", borderRadius: 10, padding: 14 }}>
-              <div style={{ fontSize: 11.5, color: "#a7f3d0", fontWeight: 700 }}>YOU MADE YESTERDAY (DAILY PROFIT)</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: "#ecfdf5", marginTop: 4 }}>
-                {preview.metrics.ownerMadePerDay}
-                <span style={{ fontSize: 13, fontWeight: 600, color: "#6ee7b7" }}> / day</span>
+          {preview.metrics && (
+            <div className="cc-grid" style={{ marginBottom: 14 }}>
+              <div style={{ background: "#064e3b", border: "1px solid #10b981", borderRadius: 10, padding: 14 }}>
+                <div style={{ fontSize: 11.5, color: "#a7f3d0", fontWeight: 700 }}>YOU MADE YESTERDAY (DAILY PROFIT)</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: "#ecfdf5", marginTop: 4 }}>
+                  {preview.metrics.ownerMadePerDay}
+                  <span style={{ fontSize: 13, fontWeight: 600, color: "#6ee7b7" }}> / day</span>
+                </div>
+                <div style={{ fontSize: 12, color: "#a7f3d0" }}>
+                  {preview.metrics.ownerDailyProfitMarginPct} daily net profit margin
+                </div>
               </div>
-              <div style={{ fontSize: 12, color: "#a7f3d0" }}>
-                {preview.metrics.ownerDailyProfitMarginPct} daily net profit margin
-              </div>
-            </div>
 
-            <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10, padding: 14 }}>
-              <div style={{ fontSize: 11.5, color: "#94a3b8", fontWeight: 700 }}>GROSS MARGIN %</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
-                {preview.metrics.grossMarginPct}
+              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10, padding: 14 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8", fontWeight: 700 }}>GROSS MARGIN %</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+                  {preview.metrics.grossMarginPct}
+                </div>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                  {preview.metrics.grossProfit} gross profit on {preview.metrics.netSales} net sales
+                </div>
               </div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>
-                {preview.metrics.grossProfit} gross profit on {preview.metrics.netSales} net sales
-              </div>
-            </div>
 
-            <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10, padding: 14 }}>
-              <div style={{ fontSize: 11.5, color: "#94a3b8", fontWeight: 700 }}>PRIME COST BREAKDOWN</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
-                {preview.metrics.primeCostPct}
-              </div>
-              <div style={{ fontSize: 12, color: "#94a3b8" }}>
-                Food {preview.metrics.foodCostPct} · Burdened Labor {preview.metrics.laborCostPct}
+              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 10, padding: 14 }}>
+                <div style={{ fontSize: 11.5, color: "#94a3b8", fontWeight: 700 }}>PRIME COST BREAKDOWN</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
+                  {preview.metrics.primeCostPct}
+                </div>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                  Food {preview.metrics.foodCostPct} · Burdened Labor {preview.metrics.laborCostPct}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 6 }}>Exact WhatsApp / SMS / Email Message Delivered at {time} AM:</div>
           <pre

@@ -1,10 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getControlDb, getSessionSecret, secretsEqual, writeAuditEvent } from "../../../../lib/server-auth";
+import {
+  dispatchDualVerticalDigests,
+  resolveTargetBusinessDateForDigest,
+  type DigestTransport
+} from "@cashcall/integrations";
+import {
+  getControlDb,
+  getSessionSecret,
+  secretsEqual,
+  writeAuditEvent
+} from "../../../../lib/server-auth";
 import { requireSuperAdminApi } from "../../../../lib/admin-guard";
 import {
-  computeTenantDailyDigest,
-  sendDailyBriefEmailViaResend
+  sendDailyBriefEmailViaResend,
+  sendDailyBriefViaTwilio
 } from "../../../../lib/daily-brief-dispatcher";
+import {
+  createPostgresDigestDispatchStore,
+  loadTenantDigestTargets
+} from "../../../../lib/digest-repo";
 import {
   decryptIntegrationTokens,
   fetchSquareDailySales,
@@ -14,15 +28,49 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+function buildMultiChannelTransport(): DigestTransport {
+  return {
+    async send(msg) {
+      if (msg.channel === "EMAIL") {
+        const res = await sendDailyBriefEmailViaResend({
+          to: msg.recipientAddress,
+          subject: msg.subject,
+          html: msg.htmlEmail,
+          text: msg.plainText
+        });
+        return {
+          sent: res.sent,
+          providerMessageId: res.providerId ?? null,
+          ...(res.reason ? { reason: res.reason } : {})
+        };
+      }
+      // WHATSAPP or SMS via Twilio
+      const res = await sendDailyBriefViaTwilio({
+        toE164: msg.recipientAddress,
+        bodyText: msg.plainText
+      });
+      return {
+        sent: res.sent,
+        providerMessageId: res.sid ?? null,
+        ...(res.reason ? { reason: res.reason } : {})
+      };
+    }
+  };
+}
+
 /**
  * GET /api/cron/daily-profit-brief
- * Scheduled daily at 11:00 UTC (6:00 AM EST / 7:00 AM EDT) via vercel.json.
- * Protected by Authorization: Bearer <CRON_SECRET> OR authenticated Super-Admin session.
+ * Dual-Vertical 6:00 AM Local-Time Digest Dispatcher (Restaurants + Hotels & Motels).
+ *
+ * Protected by `Authorization: Bearer <CRON_SECRET>` OR authenticated Super-Admin session.
  *
  * Pipeline:
- *  1. Pulls yesterday's completed Square POS sales for every CONNECTED Square tenant into its isolated Neon silo.
- *  2. Computes yesterday's Owner Earnings ($/day), Gross Margin % & Prime Cost % for every ACTIVE/TRIAL tenant.
- *  3. Dispatches the branded 6:00 AM Daily Profit Brief email via Resend & meters usage in Control Plane.
+ *  1. Syncs yesterday's completed Square POS sales for CONNECTED Square tenants (in ET/local date).
+ *  2. Evaluates every active member × location across BOTH `HOTEL` and `RESTAURANT` verticals in
+ *     each location's own IANA timezone + per-user `daily_brief_local_time`.
+ *  3. Reads EXCLUSIVELY from stored `daily_kpi_snapshots` (zero invented defaults), applies
+ *     role-based redaction, enforces strict PostgreSQL idempotency per `(user_id, location_id,
+ *     business_date, channel)`, and dispatches via Email / WhatsApp / SMS.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const cronSecret = process.env["CRON_SECRET"] ?? "";
@@ -43,12 +91,25 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "DATABASE_UNAVAILABLE" }, { status: 503 });
   }
 
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  const monthStart = new Date().toISOString().slice(0, 7) + "-01";
+  const nowParam = req.nextUrl.searchParams.get("nowUtc");
+  const utcInstantMs = nowParam && !Number.isNaN(Date.parse(nowParam))
+    ? Date.parse(nowParam)
+    : Date.now();
+  const ignoreSendWindow = req.nextUrl.searchParams.get("ignoreWindow") === "true";
+  const windowMinRaw = Number(req.nextUrl.searchParams.get("windowMinutes") ?? "60");
+  const windowMinutes =
+    Number.isFinite(windowMinRaw) && windowMinRaw >= 5 && windowMinRaw <= 120
+      ? Math.trunc(windowMinRaw)
+      : 60;
+
+  const posTargetDate = resolveTargetBusinessDateForDigest({
+    utcInstantMs,
+    timeZone: "America/New_York",
+    vertical: "RESTAURANT"
+  });
+  const monthStart = `${posTargetDate.slice(0, 7)}-01`;
 
   let squareSyncedCount = 0;
-  let briefsDispatched = 0;
-  let briefsSkipped = 0;
 
   // 1. Nightly Square POS Sync for all CONNECTED Square tenants
   if (masterSecret) {
@@ -80,82 +141,79 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           const sales = await fetchSquareDailySales({
             accessToken: bundle.accessToken,
             env: c.environment,
-            businessDate: yesterday
+            businessDate: posTargetDate
           });
           if (sales.grossSalesMillicents > 0n) {
             await writeDailySalesToTenantSilo({
               sql,
               tenantId: c.tenant_id,
-              businessDate: yesterday,
+              businessDate: posTargetDate,
               grossPosMillicents: sales.grossSalesMillicents,
               sourceSystem: "SQUARE_NIGHTLY_CRON"
             });
             squareSyncedCount++;
           }
         } catch {
-          // Never let one tenant's POS error block other tenants
+          // Isolate per-tenant POS errors
         }
       }
     } catch {
-      /* table may not exist in dev */
+      /* integration table may not exist in dev */
     }
   }
 
-  // 2. Dispatch 6:00 AM Daily Profit Briefs to all ACTIVE & TRIAL tenant owners
-  const targetTenants = (await sql`
-    SELECT DISTINCT ON (t.id)
-      t.id AS tenant_id,
-      t.display_name,
-      u.email AS owner_email
-    FROM tenants t
-    JOIN tenant_memberships m ON m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE'
-    JOIN users u ON u.id = m.user_id AND u.status = 'ACTIVE'
-    WHERE t.status IN ('ACTIVE', 'TRIAL')
-    ORDER BY t.id, m.created_at ASC
+  // 2. Dispatch Dual-Vertical Snapshot-Only Digests across all ACTIVE & TRIAL tenants
+  const activeTenants = (await sql`
+    SELECT id AS tenant_id
+    FROM tenants
+    WHERE status IN ('ACTIVE', 'TRIAL')
+    ORDER BY created_at ASC
     LIMIT 200
-  `) as Array<{ tenant_id: string; display_name: string; owner_email: string }>;
+  `) as Array<{ tenant_id: string }>;
 
-  for (const t of targetTenants) {
-    // Skip synthetic smoke-test addresses
-    if (t.owner_email.includes("+smoketest@")) {
-      briefsSkipped++;
-      continue;
-    }
+  const transport = buildMultiChannelTransport();
+  let evaluatedTargets = 0;
+  let sentCount = 0;
+  let duplicateSkippedCount = 0;
+  let outsideWindowCount = 0;
+  let missingDataSkippedCount = 0;
+  let failedCount = 0;
+
+  for (const t of activeTenants) {
     try {
-      const digest = await computeTenantDailyDigest({
-        sql,
-        tenantId: t.tenant_id,
-        fallbackName: t.display_name
+      const targets = await loadTenantDigestTargets({ sql, tenantId: t.tenant_id });
+      if (targets.length === 0) continue;
+
+      const store = createPostgresDigestDispatchStore({ sql, tenantId: t.tenant_id });
+      const res = await dispatchDualVerticalDigests({
+        utcInstantMs,
+        targets,
+        store,
+        transport,
+        windowMinutes,
+        ignoreSendWindow
       });
-      // Never send an email filled with fabricated numbers when a tenant has no synced data
-      if (!digest.isReadyToSend) {
-        briefsSkipped++;
-        continue;
-      }
-      const statusSuffix = digest.dayState === "PARTIAL" ? " [Partial Data]" : "";
-      const subject = `⚡ 6:00 AM Profit Brief${statusSuffix}: ${digest.formatted.ownerMadePerDay} · ${digest.formatted.grossMarginPct} Gross Margin — ${digest.restaurantName}`;
-      const res = await sendDailyBriefEmailViaResend({
-        to: t.owner_email,
-        subject,
-        html: digest.htmlEmail,
-        text: digest.plainText
-      });
-      if (res.sent) {
-        briefsDispatched++;
+
+      evaluatedTargets += res.evaluatedTargets;
+      sentCount += res.sentCount;
+      duplicateSkippedCount += res.duplicateSkippedCount;
+      outsideWindowCount += res.outsideWindowCount;
+      missingDataSkippedCount += res.missingDataSkippedCount;
+      failedCount += res.failedCount;
+
+      if (res.sentCount > 0) {
         await sql`
           INSERT INTO public.tenant_monthly_usage (
             tenant_id, usage_month, whatsapp_messages_sent
           ) VALUES (
-            ${t.tenant_id}, ${monthStart}::date, 1
+            ${t.tenant_id}, ${monthStart}::date, ${res.sentCount}
           )
           ON CONFLICT (tenant_id, usage_month) DO UPDATE SET
-            whatsapp_messages_sent = public.tenant_monthly_usage.whatsapp_messages_sent + 1
+            whatsapp_messages_sent = public.tenant_monthly_usage.whatsapp_messages_sent + ${res.sentCount}
         `;
-      } else {
-        briefsSkipped++;
       }
     } catch {
-      briefsSkipped++;
+      failedCount++;
     }
   }
 
@@ -163,20 +221,28 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     eventType: "CRON_DAILY_PROFIT_BRIEF_RUN",
     severity: "INFO",
     metadata: {
-      businessDate: yesterday,
+      utcInstantIso: new Date(utcInstantMs).toISOString(),
       squareSyncedCount,
-      tenantsEvaluated: targetTenants.length,
-      briefsDispatched,
-      briefsSkipped
+      tenantsEvaluated: activeTenants.length,
+      evaluatedTargets,
+      sentCount,
+      duplicateSkippedCount,
+      outsideWindowCount,
+      missingDataSkippedCount,
+      failedCount
     }
   });
 
   return NextResponse.json({
     ok: true,
-    businessDate: yesterday,
+    utcInstantIso: new Date(utcInstantMs).toISOString(),
     squareSyncedCount,
-    tenantsEvaluated: targetTenants.length,
-    briefsDispatched,
-    briefsSkipped
+    tenantsEvaluated: activeTenants.length,
+    evaluatedTargets,
+    sentCount,
+    duplicateSkippedCount,
+    outsideWindowCount,
+    missingDataSkippedCount,
+    failedCount
   });
 }
