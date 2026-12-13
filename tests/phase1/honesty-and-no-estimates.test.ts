@@ -52,6 +52,7 @@ describe("Phase 1: Security Honesty, Zero-Knowledge Scrub & No-Estimates Enforce
     const liveRoutes = [
       "apps/web/src/lib/daily-brief-dispatcher.ts",
       "apps/web/src/app/api/dashboard/summary/route.ts",
+      "apps/web/src/lib/digest-repo.ts",
       "apps/web/src/app/api/notifications/digest-preview/route.ts",
       "apps/web/src/app/api/trial/status/route.ts",
       "apps/web/src/app/dashboard/page.tsx"
@@ -71,9 +72,14 @@ describe("Phase 1: Security Honesty, Zero-Knowledge Scrub & No-Estimates Enforce
       path.join(REPO_ROOT, "apps/web/src/app/api/cron/daily-profit-brief/route.ts"),
       "utf8"
     );
-    expect(cronSrc).toContain("JOIN tenant_memberships m");
-    expect(cronSrc).not.toMatch(/JOIN\s+memberships\s+m\b/);
-    expect(cronSrc).toContain("if (!digest.isReadyToSend)");
+    const digestRepoSrc = fs.readFileSync(
+      path.join(REPO_ROOT, "apps/web/src/lib/digest-repo.ts"),
+      "utf8"
+    );
+    expect(cronSrc).toContain("dispatchDualVerticalDigests");
+    expect(digestRepoSrc).toContain("FROM tenant_memberships m");
+    expect(cronSrc).not.toMatch(/(?:FROM|JOIN)\s+memberships\s+m\b/);
+    expect(digestRepoSrc).not.toMatch(/(?:FROM|JOIN)\s+memberships\s+m\b/);
   });
 
   it("never fabricates $6,420 or default percentages when a tenant has no synced data", async () => {
