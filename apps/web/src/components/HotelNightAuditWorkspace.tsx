@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { HotelCostAndHousekeepingPanel } from "./HotelCostAndHousekeepingPanel";
+import { PayoutReconciliationPanel } from "./PayoutReconciliationPanel";
 
 interface HotelLocation {
   readonly id: string;
@@ -37,6 +38,7 @@ interface SnapshotRow {
   readonly revparFormatted: string;
   readonly cporFormatted: string;
   readonly netRevparOperatingFormatted?: string;
+  readonly netRevparPostOtaFormatted?: string;
 }
 
 interface ImportRunRow {
@@ -837,6 +839,15 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
         />
       )}
 
+      {/* Phase 4: Hotel OTA & Virtual Card Reconciliation */}
+      {selectedLocId && (
+        <PayoutReconciliationPanel
+          fixedVertical="HOTEL"
+          fixedLocationId={selectedLocId}
+          onReconciled={() => loadWorkspace(selectedLocId)}
+        />
+      )}
+
       {/* Committed Daily Snapshots History */}
       <section className="cc-card" style={{ overflowX: "auto" }}>
         <h3 style={{ marginTop: 0 }}>Stored Daily Hotel Snapshots</h3>
@@ -857,6 +868,7 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
                 <th>RevPAR</th>
                 <th>CPOR</th>
                 <th>Net RevPAR</th>
+                <th>Post-OTA Net RevPAR</th>
               </tr>
             </thead>
             <tbody>
@@ -873,6 +885,7 @@ export function HotelNightAuditWorkspace({ tenantSlug }: { readonly tenantSlug: 
                   <td>{s.revparFormatted}</td>
                   <td>{s.cporFormatted}</td>
                   <td>{s.netRevparOperatingFormatted ?? "No data"}</td>
+                  <td>{s.netRevparPostOtaFormatted ?? "No data"}</td>
                 </tr>
               ))}
             </tbody>

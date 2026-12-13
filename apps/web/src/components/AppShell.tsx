@@ -111,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
           <Link className="cc-nav-link" href="/dashboard">Prime Cost Command</Link>
           <Link className="cc-nav-link" href="/dashboard/hotel">Hotels &amp; Motels (Night Audit)</Link>
+          <Link className="cc-nav-link" href="/dashboard/reconciliation">Payout Reconciliation (OTA &amp; 3PD)</Link>
           <Link className="cc-nav-link" href="/dashboard/rollup">Multi-Store Roll-Up</Link>
           <Link className="cc-nav-link" href="/dashboard/invoices">Invoices &amp; OCR</Link>
           <Link className="cc-nav-link" href="/dashboard/inventory">Key-Item Inventory</Link>

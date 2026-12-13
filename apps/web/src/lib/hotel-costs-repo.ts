@@ -92,6 +92,13 @@ export async function recomputeAndPersistHotelSnapshotsForDates(params: {
        FROM "${schemaName}".daily_cost_accruals
        WHERE location_id = $1 AND business_date BETWEEN $2::date AND $3::date`,
       [params.locationId, params.startDate, params.endDate]
+    ),
+    params.sql.query(
+      `SELECT business_date::text AS business_date, COALESCE(SUM(commission_millicents), 0)::text AS ota_comm_mc
+       FROM "${schemaName}".ota_payout_lines
+       WHERE location_id = $1 AND business_date BETWEEN $2::date AND $3::date
+       GROUP BY business_date`,
+      [params.locationId, params.startDate, params.endDate]
     )
   ]);
 
@@ -132,6 +139,10 @@ export async function recomputeAndPersistHotelSnapshotsForDates(params: {
     accrued_mc: string;
     sp_start: string;
     sp_end: string;
+  }>;
+  const otaCommRows = (readTx[6] ?? []) as Array<{
+    business_date: string;
+    ota_comm_mc: string;
   }>;
 
   if (auditRows.length === 0) return 0;
@@ -182,10 +193,17 @@ export async function recomputeAndPersistHotelSnapshotsForDates(params: {
       }
     : undefined;
 
+  const otaCommissionsByDate = new Map<string, bigint>();
+  for (const r of otaCommRows) {
+    const val = BigInt(r.ota_comm_mc);
+    if (val > 0n) otaCommissionsByDate.set(r.business_date, val);
+  }
+
   const recomputed = recomputeHotelDailySnapshotsWithCosts({
     locationId: params.locationId,
     nightAudits,
     dailyAccruals,
+    ...(otaCommissionsByDate.size > 0 ? { otaCommissionsByDate } : {}),
     ...(policy ? { policy } : {})
   });
 
@@ -215,6 +233,7 @@ export async function recomputeAndPersistHotelSnapshotsForDates(params: {
            missing_inputs = EXCLUDED.missing_inputs,
            optional_missing_inputs = EXCLUDED.optional_missing_inputs,
            total_cpor_cost_millicents = EXCLUDED.total_cpor_cost_millicents,
+           accrued_ota_commissions_millicents = EXCLUDED.accrued_ota_commissions_millicents,
            cpor_millicents = EXCLUDED.cpor_millicents,
            net_revpar_operating_millicents = EXCLUDED.net_revpar_operating_millicents,
            net_revpar_post_ota_millicents = EXCLUDED.net_revpar_post_ota_millicents,
