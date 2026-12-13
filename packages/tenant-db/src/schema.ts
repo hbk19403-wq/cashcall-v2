@@ -61,6 +61,9 @@ export const locations = pgTable("locations", {
   includeResortFeesInRoomRev: boolean("include_resort_fees_in_room_rev").notNull().default(false),
   housekeepingTargetMinCheckout: integer("housekeeping_target_min_checkout").notNull().default(30),
   housekeepingTargetMinStayover: integer("housekeeping_target_min_stayover").notNull().default(15),
+  baselineWindowDays: integer("baseline_window_days").notNull().default(90),
+  utilitySpikeThresholdBps: integer("utility_spike_threshold_bps").notNull().default(1500),
+  laborOtDriftThresholdBps: integer("labor_ot_drift_threshold_bps").notNull().default(1500),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
@@ -1261,6 +1264,37 @@ export const digestDispatchLog = pgTable(
   ]
 );
 
+export const operationalAnomalyAlerts = pgTable(
+  "operational_anomaly_alerts",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    vertical: text("vertical").notNull(),
+    businessDate: date("business_date").notNull(),
+    alertCategory: text("alert_category").notNull(),
+    severity: text("severity").notNull(),
+    referenceKey: text("reference_key").notNull(),
+    vendorName: text("vendor_name"),
+    itemLabel: text("item_label").notNull(),
+    currentMetricMillicents: bigint("current_metric_millicents", { mode: "bigint" }).notNull().default(0n),
+    baselineMetricMillicents: bigint("baseline_metric_millicents", { mode: "bigint" }).notNull().default(0n),
+    varianceBps: integer("variance_bps"),
+    estimatedImpactMillicents: bigint("estimated_impact_millicents", { mode: "bigint" }).notNull().default(0n),
+    thresholdBps: integer("threshold_bps"),
+    summaryText: text("summary_text").notNull(),
+    evidenceJson: jsonb("evidence_json").notNull().default({}),
+    status: text("status").notNull().default("OPEN"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    uniqueIndex("uq_operational_anomaly_key").on(t.locationId, t.alertCategory, t.referenceKey),
+    index("idx_operational_anomalies_loc_status").on(t.locationId, t.status, t.businessDate)
+  ]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -1316,7 +1350,8 @@ export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
   "ota_payout_lines",
   "delivery_payout_statements",
   "payout_reconciliation_mismatches",
-  "digest_dispatch_log"
+  "digest_dispatch_log",
+  "operational_anomaly_alerts"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [
