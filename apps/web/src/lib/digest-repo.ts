@@ -356,6 +356,15 @@ export function createPostgresDigestDispatchStore(params: {
       const tx = await params.sql.transaction([
         ...rlsWorkerQueries(params.sql, schemaName),
         params.sql.query(
+          `SELECT alert_category, item_label, variance_bps,
+                  estimated_impact_millicents::text AS impact_mc, summary_text
+           FROM "${schemaName}".operational_anomaly_alerts
+           WHERE location_id = $1 AND status = 'OPEN'
+           ORDER BY estimated_impact_millicents DESC, created_at DESC
+           LIMIT 1`,
+          [locationId]
+        ),
+        params.sql.query(
           `SELECT canonical_sku_id, alert_type, variance_bps,
                   est_weekly_impact_millicents::text AS impact_mc
            FROM "${schemaName}".price_spike_alerts
@@ -365,7 +374,28 @@ export function createPostgresDigestDispatchStore(params: {
           [locationId]
         )
       ]);
-      const row = ((tx[2] ?? []) as Array<{
+      const opRow = ((tx[2] ?? []) as Array<{
+        alert_category: string;
+        item_label: string;
+        variance_bps: number | null;
+        impact_mc: string;
+        summary_text: string;
+      }>)[0];
+      if (opRow) {
+        return {
+          category:
+            opRow.alert_category === "UTILITY_PER_OCC_ROOM_SPIKE"
+              ? "UTILITY_SPIKE"
+              : opRow.alert_category === "LABOR_OVERTIME_DRIFT"
+                ? "LABOR_OT_DRIFT"
+                : "VENDOR_PRICE_SPIKE",
+          label: opRow.item_label,
+          varianceBps: opRow.variance_bps,
+          impactMillicents: BigInt(opRow.impact_mc),
+          summaryText: opRow.summary_text
+        };
+      }
+      const row = ((tx[3] ?? []) as Array<{
         canonical_sku_id: string;
         alert_type: string;
         variance_bps: number;
