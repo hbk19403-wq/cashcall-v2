@@ -4,7 +4,7 @@ import {
   OFFLINE_SCAN_SCHEMA_SQL,
   type OfflineScanRow,
   type SqlDbAdapter
-} from "./scan-queue";
+} from "./scan-queue-core";
 
 export interface OfflineScanDisplayRow extends OfflineScanRow {
   readonly server_invoice_id: string | null;
@@ -15,9 +15,8 @@ export interface OfflineScanDisplayRow extends OfflineScanRow {
 let cachedDbPromise: Promise<SqlDbAdapter> | null = null;
 
 /**
- * Opens the local invoice scan queue database.
- * When compiled with SQLCipher (EAS Android/iOS preview & production builds),
- * applies a 256-bit key stored in Android Keystore / iOS Keychain.
+ * Opens the local encrypted document scan queue database (SQLCipher with
+ * 256-bit key in Android Keystore / iOS Keychain).
  */
 export function openOfflineScanDb(): Promise<SqlDbAdapter> {
   if (!cachedDbPromise) {
@@ -49,17 +48,17 @@ export function openOfflineScanDb(): Promise<SqlDbAdapter> {
 
 export async function listQueuedScans(db: SqlDbAdapter): Promise<OfflineScanDisplayRow[]> {
   return db.getAllAsync<OfflineScanDisplayRow>(
-    "SELECT * FROM offline_scan_batches ORDER BY created_at_ms DESC LIMIT 20"
+    "SELECT * FROM offline_scan_batches_v2 ORDER BY created_at_ms DESC LIMIT 25"
   );
 }
 
 export async function countPendingScans(db: SqlDbAdapter): Promise<number> {
   const row = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM offline_scan_batches WHERE state IN ('CAPTURED_LOCAL','QUEUED_OFFLINE','UPLOADING')"
+    "SELECT COUNT(*) AS n FROM offline_scan_batches_v2 WHERE state IN ('CAPTURED_LOCAL','QUEUED_OFFLINE','UPLOADING')"
   );
   return row?.n ?? 0;
 }
 
 export async function deleteQueuedScan(db: SqlDbAdapter, id: string): Promise<void> {
-  await db.runAsync("DELETE FROM offline_scan_batches WHERE id = ?", [id]);
+  await db.runAsync("DELETE FROM offline_scan_batches_v2 WHERE id = ?", [id]);
 }
