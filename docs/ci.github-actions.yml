@@ -47,6 +47,8 @@ jobs:
         run: npx vitest run tests/phase5
       - name: Phase 6 — Alerts & Anomaly Detection (Pack-Size Shrink, 2.9% vs 3%, Utility & OT Drift)
         run: npx vitest run tests/phase6
+      - name: Phase 7 — CPA Read-Only Portal, Lender P&L (OpEx vs PIP), Period Close Hash & Tax Exports
+        run: npx vitest run tests/phase7
       - name: Next.js Production Build
         run: npm run build:web
 
