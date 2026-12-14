@@ -6,8 +6,9 @@ import * as SecureStore from "expo-secure-store";
 const SESSION_KEY = "cashcall.session.token.v1";
 const SESSION_META_KEY = "cashcall.session.meta.v1";
 const SQLCIPHER_KEY = "cashcall.sqlcipher.key.v1";
+const BIOMETRIC_LOCK_PREF_KEY = "cashcall.biometric.session_lock.v1";
 
-export type StepUpAction = "APPROVE_BILL_PAY" | "UNLOCK_ZK_VAULT" | "EXPORT_DATA";
+export type StepUpAction = "UNLOCK_SESSION" | "UNLOCK_LOCAL_VAULT" | "EXPORT_DATA";
 
 export interface StoredSessionMeta {
   readonly userId: string;
@@ -76,7 +77,23 @@ export async function clearSessionToken(): Promise<void> {
   ]);
 }
 
-/** Lazily generates and persists a 256-bit key in Android Keystore / iOS Keychain for offline SQLite encryption. */
+export async function isBiometricSessionLockEnabled(): Promise<boolean> {
+  try {
+    const raw = await SecureStore.getItemAsync(BIOMETRIC_LOCK_PREF_KEY);
+    return raw === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function setBiometricSessionLockEnabled(enabled: boolean): Promise<void> {
+  await SecureStore.setItemAsync(BIOMETRIC_LOCK_PREF_KEY, enabled ? "1" : "0", SECURE_OPTS);
+}
+
+/**
+ * Lazily generates and persists a 256-bit key in Android Keystore / iOS Keychain
+ * for locally cached SQLCipher document & scan queue encryption.
+ */
 export async function getOrCreateOfflineDbKey(): Promise<string> {
   const existing = await SecureStore.getItemAsync(SQLCIPHER_KEY);
   if (existing && /^[0-9a-f]{64}$/i.test(existing)) return existing;
@@ -101,14 +118,14 @@ export async function requireBiometricStepUp(
     return { verified: false, error: "BIOMETRICS_NOT_ENROLLED_USE_TOTP" };
   }
   const promptByAction: Record<StepUpAction, string> = {
-    APPROVE_BILL_PAY: `Authorize vendor payment: ${summaryLabel}`,
-    UNLOCK_ZK_VAULT: "Unlock Encrypted Document Vault",
-    EXPORT_DATA: "Confirm organization data export"
+    UNLOCK_SESSION: `Unlock CashCall session (${summaryLabel})`,
+    UNLOCK_LOCAL_VAULT: `Unlock encrypted local document vault (${summaryLabel})`,
+    EXPORT_DATA: `Confirm report export (${summaryLabel})`
   };
   const res = await LocalAuth.authenticateAsync({
     promptMessage: promptByAction[action],
     cancelLabel: "Cancel",
-    disableDeviceFallback: action === "APPROVE_BILL_PAY",
+    disableDeviceFallback: false,
     biometricsSecurityLevel: "strong"
   });
   return res.success ? { verified: true } : { verified: false, error: res.error ?? "CANCELLED" };

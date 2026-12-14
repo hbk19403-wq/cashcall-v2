@@ -36,20 +36,172 @@ const LoginResponseSchema = z.object({
 export const DashboardStoreSchema = z.object({
   id: z.string(),
   name: z.string(),
+  vertical: z.enum(["RESTAURANT", "HOTEL"]).default("RESTAURANT"),
+  dayState: z.string().optional(),
+  missingInputs: z.array(z.string()).default([]),
   foodPct: z.string(),
   netSalesFormatted: z.string().optional(),
   laborPct: z.string().optional(),
+  primePct: z.string().optional(),
+  primeCostBps: z.number().int().nullable().optional(),
   salariedPayrollFormatted: z.string().optional(),
   payrollPiiRedacted: z.boolean().optional(),
   salariedPayrollRedactedForGm: z.boolean().optional()
 });
 
 export const DashboardSummarySchema = z.object({
-  dataSource: z.enum(["neon_tenant_silo", "deterministic_fallback", "new_tenant_empty_silo"]),
+  dataSource: z.string(),
   siloSchema: z.string(),
   role: z.string(),
   visibleLocationCount: z.number().int().nonnegative(),
+  groupRollup: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      dayState: z.string(),
+      missingInputs: z.array(z.string()).default([]),
+      netSalesFormatted: z.string(),
+      foodPct: z.string(),
+      laborPct: z.string(),
+      primePct: z.string()
+    })
+    .nullable()
+    .optional(),
   stores: z.array(DashboardStoreSchema)
+});
+
+export const HotelSnapshotsResponseSchema = z.object({
+  hotelLocations: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      name: z.string(),
+      timezone: z.string(),
+      stateCode: z.string(),
+      totalRooms: z.number().int(),
+      franchiseFlag: z.string().nullable()
+    })
+  ),
+  snapshots: z.array(
+    z.object({
+      id: z.string(),
+      locationId: z.string(),
+      businessDate: z.string(),
+      dayState: z.string(),
+      missingInputs: z.array(z.string()).default([]),
+      availableRooms: z.number().int(),
+      occupiedRooms: z.number().int(),
+      effectiveRoomRevenueFormatted: z.string(),
+      occupancyFormatted: z.string(),
+      adrFormatted: z.string(),
+      revparFormatted: z.string(),
+      cporFormatted: z.string(),
+      netRevparOperatingFormatted: z.string(),
+      netRevparPostOtaFormatted: z.string()
+    })
+  )
+});
+
+export const HotelCostSummarySchema = z.object({
+  opexTotalFormatted: z.string(),
+  capexPipTotalFormatted: z.string(),
+  surchargesTotalFormatted: z.string(),
+  verifiedInvoiceCount: z.number().int(),
+  hitlPendingCount: z.number().int(),
+  accrualsByBucket: z.array(
+    z.object({
+      bucket: z.string(),
+      totalFormatted: z.string()
+    })
+  ),
+  housekeepingDays: z.array(
+    z.object({
+      businessDate: z.string(),
+      workedMinutes: z.number().int(),
+      overtimeMinutes: z.number().int(),
+      checkoutsCount: z.number().int(),
+      stayoversCount: z.number().int(),
+      burdenedLaborFormatted: z.string(),
+      minutesPerCheckoutEqFormatted: z.string(),
+      alertThresholdMin: z.number().int(),
+      isOverThreshold: z.boolean()
+    })
+  )
+});
+
+export const ReconciliationMismatchesSchema = z.object({
+  openMismatchCount: z.number().int(),
+  cleanMatchCount: z.number().int(),
+  totalOpenLeakageFormatted: z.string(),
+  mismatches: z.array(
+    z.object({
+      id: z.string(),
+      locationId: z.string(),
+      vertical: z.string(),
+      provider: z.string(),
+      businessDate: z.string(),
+      referenceId: z.string(),
+      classification: z.string(),
+      severity: z.string(),
+      expectedFormatted: z.string(),
+      actualFormatted: z.string(),
+      varianceFormatted: z.string(),
+      summaryText: z.string(),
+      status: z.string()
+    })
+  )
+});
+
+export const MobileAnomaliesSchema = z.object({
+  openCount: z.number().int(),
+  criticalCount: z.number().int(),
+  totalOpenImpactFormatted: z.string(),
+  alerts: z.array(
+    z.object({
+      id: z.string(),
+      locationId: z.string(),
+      vertical: z.string(),
+      businessDate: z.string(),
+      alertCategory: z.string(),
+      severity: z.string(),
+      vendorName: z.string().nullable(),
+      itemLabel: z.string(),
+      currentMetricFormatted: z.string(),
+      baselineMetricFormatted: z.string(),
+      varianceFormatted: z.string(),
+      estimatedImpactFormatted: z.string(),
+      summaryText: z.string(),
+      status: z.string()
+    })
+  )
+});
+
+export const CpaOverviewSchema = z.object({
+  role: z.string(),
+  readOnly: z.boolean(),
+  locations: z.array(
+    z.object({
+      id: z.string(),
+      code: z.string(),
+      name: z.string(),
+      vertical: z.string(),
+      stateCode: z.string()
+    })
+  ),
+  closedPeriods: z.array(
+    z.object({
+      id: z.string(),
+      locationId: z.string(),
+      vertical: z.string(),
+      periodStart: z.string(),
+      periodEnd: z.string(),
+      status: z.string(),
+      revenueFormatted: z.string(),
+      opexFormatted: z.string(),
+      capexPipFormatted: z.string(),
+      ledgerSha256Checksum: z.string().nullable()
+    })
+  )
 });
 
 export const InvoiceIngestResponseSchema = z.object({
@@ -66,27 +218,14 @@ export const InvoiceIngestResponseSchema = z.object({
   surchargesFormatted: z.string()
 });
 
-export const ApPayResponseSchema = z.object({
-  paymentId: z.string(),
-  status: z.string(),
-  operatorFeeFormatted: z.string(),
-  netCashDisbursedFormatted: z.string(),
-  ledgerDiscrepancyMillicents: z.string()
-});
-
-export const PriceDisputeResponseSchema = z.object({
-  dispatched: z.boolean()
-});
-
-export const HealthResponseSchema = z.object({
-  status: z.string().optional(),
-  ok: z.boolean().optional()
-});
-
 export type DashboardStore = z.infer<typeof DashboardStoreSchema>;
 export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
+export type HotelSnapshotsResponse = z.infer<typeof HotelSnapshotsResponseSchema>;
+export type HotelCostSummary = z.infer<typeof HotelCostSummarySchema>;
+export type ReconciliationMismatchesResponse = z.infer<typeof ReconciliationMismatchesSchema>;
+export type MobileAnomaliesResponse = z.infer<typeof MobileAnomaliesSchema>;
+export type CpaOverviewResponse = z.infer<typeof CpaOverviewSchema>;
 export type InvoiceIngestResponse = z.infer<typeof InvoiceIngestResponseSchema>;
-export type ApPayResponse = z.infer<typeof ApPayResponseSchema>;
 
 export interface LoginResult {
   readonly token: string;
@@ -115,7 +254,7 @@ export interface InvoiceOcrIngestInput {
 async function requestJson(
   path: string,
   init: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PATCH";
     body?: unknown;
     auth?: boolean;
     extraHeaders?: Record<string, string>;
@@ -215,17 +354,7 @@ export async function logoutMobile(): Promise<void> {
   try {
     await requestJson("/api/auth/logout", { method: "POST", auth: true, timeoutMs: 6_000 });
   } catch {
-    // Always clear local Keystore even if offline in walk-in cooler
-  }
-}
-
-export async function checkApiHealth(): Promise<boolean> {
-  try {
-    const raw = await requestJson("/api/health", { auth: false, timeoutMs: 6_000 });
-    const parsed = HealthResponseSchema.safeParse(raw);
-    return parsed.success;
-  } catch {
-    return false;
+    // Always clear local Keystore even if offline
   }
 }
 
@@ -234,6 +363,55 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
   return DashboardSummarySchema.parse(raw);
 }
 
+export async function fetchHotelSnapshots(locationId?: string): Promise<HotelSnapshotsResponse> {
+  const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : "";
+  const raw = await requestJson(`/api/hotel/night-audit/snapshots${q}`, { auth: true });
+  return HotelSnapshotsResponseSchema.parse(raw);
+}
+
+export async function fetchHotelCostSummary(locationId?: string): Promise<HotelCostSummary> {
+  const q = locationId ? `?locationId=${encodeURIComponent(locationId)}` : "";
+  const raw = await requestJson(`/api/hotel/costs/summary${q}`, { auth: true });
+  return HotelCostSummarySchema.parse(raw);
+}
+
+export async function fetchReconciliationMismatches(
+  vertical?: "HOTEL" | "RESTAURANT"
+): Promise<ReconciliationMismatchesResponse> {
+  const q = vertical ? `?vertical=${encodeURIComponent(vertical)}` : "";
+  const raw = await requestJson(`/api/reconciliation/mismatches${q}`, { auth: true });
+  return ReconciliationMismatchesSchema.parse(raw);
+}
+
+export async function fetchMobileAnomalies(
+  vertical?: "HOTEL" | "RESTAURANT"
+): Promise<MobileAnomaliesResponse> {
+  const q = vertical ? `?vertical=${encodeURIComponent(vertical)}` : "";
+  const raw = await requestJson(`/api/anomalies${q}`, { auth: true });
+  return MobileAnomaliesSchema.parse(raw);
+}
+
+export async function updateAnomalyStatus(params: {
+  alertId: string;
+  locationId: string;
+  status: "ACKNOWLEDGED" | "DISPUTED" | "RESOLVED";
+}): Promise<void> {
+  await requestJson("/api/anomalies", {
+    method: "PATCH",
+    auth: true,
+    body: params
+  });
+}
+
+export async function fetchCpaOverview(): Promise<CpaOverviewResponse> {
+  const raw = await requestJson("/api/cpa/pnl", { auth: true });
+  return CpaOverviewSchema.parse(raw);
+}
+
+/**
+ * Fetches static public sandbox metadata — strictly reads server-formatted
+ * strings with zero floating-point client calculations.
+ */
 export async function fetchPublicSandbox(): Promise<{
   readonly dailyFlashCount: number;
   readonly alertCount: number;
@@ -241,31 +419,19 @@ export async function fetchPublicSandbox(): Promise<{
 }> {
   const raw = (await requestJson("/api/sandbox", { auth: false })) as {
     days?: unknown[];
-    priceAlerts?: Array<{ weeklyImpactMillicents?: string | number }>;
+    priceAlerts?: unknown[];
     priceTrackerHeaderTotalFormatted?: string;
   };
   const days = Array.isArray(raw?.days) ? raw.days : [];
   const alerts = Array.isArray(raw?.priceAlerts) ? raw.priceAlerts : [];
-  if (typeof raw?.priceTrackerHeaderTotalFormatted === "string" && raw.priceTrackerHeaderTotalFormatted.length > 0) {
-    return {
-      dailyFlashCount: days.length,
-      alertCount: alerts.length,
-      weeklyAlertTotalUsd: raw.priceTrackerHeaderTotalFormatted
-    };
-  }
-  let sumMc = 0;
-  for (const a of alerts) {
-    const n = Number(a?.weeklyImpactMillicents ?? 0);
-    if (Number.isFinite(n)) sumMc += n;
-  }
-  const usd = (sumMc / 100_000).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
   return {
     dailyFlashCount: days.length,
     alertCount: alerts.length,
-    weeklyAlertTotalUsd: `+$${usd}`
+    weeklyAlertTotalUsd:
+      typeof raw?.priceTrackerHeaderTotalFormatted === "string" &&
+      raw.priceTrackerHeaderTotalFormatted.length > 0
+        ? raw.priceTrackerHeaderTotalFormatted
+        : "No data"
   };
 }
 
@@ -294,46 +460,4 @@ export async function ingestInvoiceOcr(
     }
   });
   return InvoiceIngestResponseSchema.parse(raw);
-}
-
-export async function submitApPayment(input: {
-  invoiceId: string;
-  vendorId: string;
-  vendorW9Verified: boolean;
-  rail: "ACH_FREE" | "VIRTUAL_CARD";
-  grossInvoiceUsd: string;
-  operatingBalanceUsd: string;
-  initiatedByUserId: string;
-  secondApproverUserId?: string;
-}): Promise<ApPayResponse> {
-  const raw = await requestJson("/api/ap/pay", {
-    method: "POST",
-    auth: true,
-    body: {
-      ...input,
-      creditAppliedUsd: "0.00"
-    }
-  });
-  return ApPayResponseSchema.parse(raw);
-}
-
-export async function submitPriceDispute(input: {
-  restaurantName: string;
-  vendorName: string;
-  vendorRepEmail: string;
-  ownerEmail: string;
-  invoiceNumber: string;
-  itemDescription: string;
-  currentUnitCostUsd: string;
-  baselineUnitCostUsd: string;
-  varianceBps: number;
-  weeklyImpactUsd: string;
-  croppedInvoiceS3Key: string;
-}): Promise<{ dispatched: boolean }> {
-  const raw = await requestJson("/api/price-guard/dispute", {
-    method: "POST",
-    auth: true,
-    body: input
-  });
-  return PriceDisputeResponseSchema.parse(raw);
 }
