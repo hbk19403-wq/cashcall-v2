@@ -1,209 +1,268 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { submitPriceDispute } from "../../src/api/client";
+import {
+  fetchMobileAnomalies,
+  fetchReconciliationMismatches,
+  updateAnomalyStatus
+} from "../../src/api/client";
+import {
+  SAMPLE_HOTEL_PREVIEW,
+  SAMPLE_RESTAURANT_PREVIEW
+} from "../../src/api/mobile-dto";
 import { useAuth } from "../../src/auth/AuthContext";
+import { useResponsiveLayout } from "../../src/layout/useResponsiveLayout";
 
-type Category = "All" | "Protein" | "Dry Goods" | "Dairy" | "Produce";
-
-const BUDGETS: Array<{ cat: Exclude<Category, "All">; pct: number; target: number }> = [
-  { cat: "Protein", pct: 11.8, target: 10.5 },
-  { cat: "Produce", pct: 5.2, target: 5.5 },
-  { cat: "Dairy", pct: 4.9, target: 5.0 },
-  { cat: "Dry Goods", pct: 5.5, target: 7.0 }
-];
-
-const SPIKES = [
-  {
-    id: "spk-1",
-    category: "Protein" as const,
-    item: "Chicken Breast Bnls Sknls",
-    vendor: "Sysco Atlanta",
-    invoiceNumber: "SYS-8849201",
-    current: "3.42",
-    baseline: "2.89",
-    uom: "lb",
-    variancePct: "+18.3%",
-    varianceBps: 1830,
-    weeklyUsd: "307.40",
-    peer: "US Foods $2.94/lb",
-    severity: "err" as const
-  },
-  {
-    id: "spk-2",
-    category: "Dry Goods" as const,
-    item: "Basmati Rice Ex-Long 40lb",
-    vendor: "Sysco Atlanta",
-    invoiceNumber: "SYS-8849201",
-    current: "49.80",
-    baseline: "46.00",
-    uom: "bg",
-    variancePct: "+8.3%",
-    varianceBps: 830,
-    weeklyUsd: "136.80",
-    peer: "Rest. Depot $44.90/bg",
-    severity: "warn" as const
-  },
-  {
-    id: "spk-3",
-    category: "Dairy" as const,
-    item: "Heavy Whipping Cream 36%",
-    vendor: "US Foods",
-    invoiceNumber: "USF-519044",
-    current: "64.30",
-    baseline: "60.60",
-    uom: "cs",
-    variancePct: "+6.1%",
-    varianceBps: 610,
-    weeklyUsd: "96.80",
-    peer: "GFS $59.95/cs",
-    severity: "warn" as const
-  },
-  {
-    id: "spk-4",
-    category: "Produce" as const,
-    item: "Roma Tomatoes #1 25lb",
-    vendor: "FreshPoint",
-    invoiceNumber: "FPT-22019",
-    current: "28.50",
-    baseline: "27.20",
-    uom: "cs",
-    variancePct: "+4.8%",
-    varianceBps: 480,
-    weeklyUsd: "39.00",
-    peer: "Local Market $26.00/cs",
-    severity: "ok" as const
-  }
-];
-
-const CATEGORIES: Category[] = ["All", "Protein", "Produce", "Dairy", "Dry Goods"];
+const READ_ONLY_ROLES = new Set(["CPA_READONLY", "LENDER_VIEWER", "VIEWER"]);
 
 export default function CostsScreen() {
   const { session, isAuthenticated } = useAuth();
-  const [selectedCat, setSelectedCat] = useState<Category>("All");
-  const [disputedIds, setDisputedIds] = useState<Record<string, string>>({});
+  const layout = useResponsiveLayout();
+  const params = useLocalSearchParams<{ section?: string; vertical?: string }>();
+
+  const [section, setSection] = useState<"anomalies" | "reconciliation">(
+    params.section === "reconciliation" ? "reconciliation" : "anomalies"
+  );
+  const [verticalFilter, setVerticalFilter] = useState<"ALL" | "RESTAURANT" | "HOTEL">(
+    params.vertical === "HOTEL"
+      ? "HOTEL"
+      : params.vertical === "RESTAURANT"
+        ? "RESTAURANT"
+        : "ALL"
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const visible = selectedCat === "All" ? SPIKES : SPIKES.filter((sp) => sp.category === selectedCat);
+  const isReadOnly = Boolean(session && READ_ONLY_ROLES.has(session.role));
 
-  async function handleDispute(sp: (typeof SPIKES)[number]) {
-    setBusyId(sp.id);
+  const anomaliesQuery = useQuery({
+    queryKey: ["mobile-anomalies", session?.tenantSlug, verticalFilter],
+    queryFn: () =>
+      fetchMobileAnomalies(verticalFilter === "ALL" ? undefined : verticalFilter),
+    enabled: isAuthenticated
+  });
+
+  const reconQuery = useQuery({
+    queryKey: ["mobile-recon", session?.tenantSlug, verticalFilter],
+    queryFn: () =>
+      fetchReconciliationMismatches(verticalFilter === "ALL" ? undefined : verticalFilter),
+    enabled: isAuthenticated
+  });
+
+  async function onMarkStatus(
+    alertId: string,
+    locationId: string,
+    status: "ACKNOWLEDGED" | "DISPUTED"
+  ) {
+    if (isReadOnly) return;
+    setBusyId(alertId);
+    setStatusMsg(null);
     try {
-      if (isAuthenticated && session) {
-        const res = await submitPriceDispute({
-          restaurantName: session.tenantSlug,
-          vendorName: sp.vendor,
-          vendorRepEmail: "ar-rep@vendor.example",
-          ownerEmail: session.email,
-          invoiceNumber: sp.invoiceNumber,
-          itemDescription: sp.item,
-          currentUnitCostUsd: sp.current,
-          baselineUnitCostUsd: sp.baseline,
-          varianceBps: sp.varianceBps,
-          weeklyImpactUsd: sp.weeklyUsd,
-          croppedInvoiceS3Key: `tenants/${session.tenantSlug}/snippets/${sp.invoiceNumber}.png`
-        });
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-        setDisputedIds((prev) => ({
-          ...prev,
-          [sp.id]: res.dispatched ? "✓ Credit request drafted via API" : "Queued"
-        }));
-      } else {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-        setDisputedIds((prev) => ({
-          ...prev,
-          [sp.id]: "✓ Demo credit memo prepared (sign in to send live)"
-        }));
-      }
+      await updateAnomalyStatus({ alertId, locationId, status });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      setStatusMsg(`Alert marked ${status}.`);
+      await anomaliesQuery.refetch();
     } catch (err) {
-      setDisputedIds((prev) => ({
-        ...prev,
-        [sp.id]: `Error: ${err instanceof Error ? err.message : String(err)}`
-      }));
+      setStatusMsg(`Update failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setBusyId(null);
     }
   }
 
+  const refreshing = anomaliesQuery.isRefetching || reconQuery.isRefetching;
+  const sampleItems = [
+    ...(verticalFilter !== "HOTEL" ? SAMPLE_RESTAURANT_PREVIEW.alerts : []),
+    ...(verticalFilter !== "RESTAURANT" ? SAMPLE_HOTEL_PREVIEW.alerts : [])
+  ];
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={s.pad}>
-        <Text style={s.h1}>Food &amp; Vendor Costs</Text>
-        <Text style={s.sub}>Rolling 7-day category budgets &amp; cross-vendor Price Guard</Text>
+      <ScrollView
+        contentContainerStyle={[
+          s.pad,
+          { padding: layout.contentPadding, maxWidth: layout.maxContentWidth, alignSelf: "center", width: "100%" }
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              if (isAuthenticated) {
+                void anomaliesQuery.refetch();
+                void reconQuery.refetch();
+              }
+            }}
+            tintColor="#34D399"
+          />
+        }
+      >
+        <Text style={s.h1}>Costs, Price Guard &amp; Payouts</Text>
+        <Text style={s.sub}>
+          Pack-size shrink, vendor creep, hotel utility $/occ-room spikes &amp; OTA/3PD payout audits
+        </Text>
 
-        {/* Category filter pills */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
-          {CATEGORIES.map((cat) => (
-            <Pressable
-              key={cat}
-              style={[s.chip, selectedCat === cat && s.chipActive]}
-              onPress={() => setSelectedCat(cat)}
-            >
-              <Text style={[s.chipTxt, selectedCat === cat && s.chipTxtActive]}>{cat}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* Budget progress bars */}
-        <View style={s.budgetCard}>
-          {BUDGETS.map((b) => {
-            const ratio = Math.min(1, b.pct / (b.target * 1.3));
-            const over = b.pct > b.target;
-            return (
-              <View key={b.cat} style={s.bRow}>
-                <View style={s.bLabelRow}>
-                  <Text style={s.bName}>{b.cat}</Text>
-                  <Text style={[s.bNums, over ? s.err : s.ok]}>
-                    {b.pct.toFixed(1)}% / {b.target.toFixed(1)}%
-                  </Text>
-                </View>
-                <View style={s.track}>
-                  <View
-                    style={[
-                      s.fill,
-                      { width: `${Math.round(ratio * 100)}%`, backgroundColor: over ? "#EF4444" : "#10B981" }
-                    ]}
-                  />
-                </View>
-              </View>
-            );
-          })}
+        {/* Section toggle */}
+        <View style={s.segRow}>
+          <Pressable
+            style={[s.segBtn, section === "anomalies" && s.segActive]}
+            onPress={() => setSection("anomalies")}
+          >
+            <Text style={[s.segTxt, section === "anomalies" && s.segTxtActive]}>
+              Anomalies ({isAuthenticated ? (anomaliesQuery.data?.openCount ?? 0) : sampleItems.length})
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[s.segBtn, section === "reconciliation" && s.segActive]}
+            onPress={() => setSection("reconciliation")}
+          >
+            <Text style={[s.segTxt, section === "reconciliation" && s.segTxtActive]}>
+              OTA &amp; 3PD Mismatches ({isAuthenticated ? (reconQuery.data?.openMismatchCount ?? 0) : 1})
+            </Text>
+          </Pressable>
         </View>
 
-        <Text style={s.sectionLbl}>PRICE SPIKE TRACKER ({visible.length})</Text>
-        {visible.map((sp) => {
-          const sent = disputedIds[sp.id];
-          return (
-            <View key={sp.id} style={s.card}>
-              <View style={s.rowBetween}>
-                <Text style={s.title}>{sp.item}</Text>
-                <Text style={[s.badge, sp.severity === "err" ? s.badgeErr : s.badgeWarn]}>
-                  {sp.variancePct}
-                </Text>
-              </View>
-              <Text style={s.sub}>
-                {sp.vendor} ${sp.current}/{sp.uom} vs 30d avg ${sp.baseline}/{sp.uom}
+        {/* Vertical filter pills */}
+        <View style={s.chipRow}>
+          {(["ALL", "RESTAURANT", "HOTEL"] as const).map((v) => (
+            <Pressable
+              key={v}
+              style={[s.chip, verticalFilter === v && s.chipActive]}
+              onPress={() => setVerticalFilter(v)}
+            >
+              <Text style={[s.chipTxt, verticalFilter === v && s.chipTxtActive]}>
+                {v === "ALL" ? "All Verticals" : v === "HOTEL" ? "Hotels & Motels" : "Restaurants"}
               </Text>
-              <Text style={s.peer}>Peer Best: {sp.peer}</Text>
-              <View style={s.rowBetween}>
-                <Text style={sp.severity === "err" ? s.err : s.warn}>
-                  +${sp.weeklyUsd} / wk impact
-                </Text>
-                <Pressable
-                  style={[s.btn, Boolean(sent) && s.btnDone]}
-                  disabled={busyId === sp.id}
-                  onPress={() => void handleDispute(sp)}
-                >
-                  <Text style={s.btnTxt}>
-                    {busyId === sp.id ? "Sending…" : sent ? "Disputed ✓" : "Dispute Price"}
-                  </Text>
-                </Pressable>
-              </View>
-              {sent ? <Text style={s.sentTxt}>{sent}</Text> : null}
+            </Pressable>
+          ))}
+        </View>
+
+        {statusMsg ? (
+          <View style={s.banner}>
+            <Text style={s.bannerTxt}>{statusMsg}</Text>
+          </View>
+        ) : null}
+
+        {!isAuthenticated ? (
+          <>
+            <View style={s.sampleHeader}>
+              <Text style={s.sampleHeaderTxt}>
+                SAMPLE DATA (STATIC FIXTURE) · Sign in for live tenant alerts &amp; OTA reconciliation
+              </Text>
             </View>
-          );
-        })}
+            <View style={layout.isTablet ? s.gridTwo : s.stack}>
+              {sampleItems.map((item) => (
+                <View key={item.id} style={[s.card, layout.isTablet && s.gridCard]}>
+                  <View style={s.rowBetween}>
+                    <Text style={s.title}>{item.title}</Text>
+                    <Text style={[s.badge, item.severity === "CRITICAL" ? s.badgeErr : s.badgeWarn]}>
+                      {item.category}
+                    </Text>
+                  </View>
+                  <Text style={s.sub}>{item.detail}</Text>
+                  <Text style={item.severity === "CRITICAL" ? s.err : s.warn}>
+                    {item.impactFormatted}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : section === "anomalies" ? (
+          <>
+            <Text style={s.sectionLbl}>
+              OPEN IMPACT: {anomaliesQuery.data?.totalOpenImpactFormatted ?? "$0.00"} ·{" "}
+              {anomaliesQuery.data?.criticalCount ?? 0} CRITICAL
+            </Text>
+            {(anomaliesQuery.data?.alerts ?? []).length === 0 ? (
+              <View style={s.card}>
+                <Text style={s.ok}>✓ No open operational anomalies in this scope.</Text>
+              </View>
+            ) : (
+              <View style={layout.isTablet ? s.gridTwo : s.stack}>
+                {(anomaliesQuery.data?.alerts ?? []).map((al) => (
+                  <View key={al.id} style={[s.card, layout.isTablet && s.gridCard]}>
+                    <View style={s.rowBetween}>
+                      <Text style={s.title}>{al.itemLabel}</Text>
+                      <Text style={[s.badge, al.severity === "CRITICAL" ? s.badgeErr : s.badgeWarn]}>
+                        {al.varianceFormatted}
+                      </Text>
+                    </View>
+                    <Text style={s.peer}>
+                      [{al.vertical}] {al.alertCategory} · {al.businessDate}
+                    </Text>
+                    <Text style={s.sub}>{al.summaryText}</Text>
+                    <View style={s.rowBetween}>
+                      <Text style={al.severity === "CRITICAL" ? s.err : s.warn}>
+                        Impact: {al.estimatedImpactFormatted}
+                      </Text>
+                      {!isReadOnly && al.status === "OPEN" ? (
+                        <Pressable
+                          style={s.btn}
+                          disabled={busyId === al.id}
+                          onPress={() => void onMarkStatus(al.id, al.locationId, "DISPUTED")}
+                        >
+                          <Text style={s.btnTxt}>
+                            {busyId === al.id ? "Saving…" : "Flag Dispute"}
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <Text style={s.sub}>{al.status}</Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            <Text style={s.sectionLbl}>
+              OPEN LEAKAGE: {reconQuery.data?.totalOpenLeakageFormatted ?? "$0.00"} ·{" "}
+              {reconQuery.data?.cleanMatchCount ?? 0} CLEAN MATCHES
+            </Text>
+            {(reconQuery.data?.mismatches ?? []).length === 0 ? (
+              <View style={s.card}>
+                <Text style={s.ok}>
+                  ✓ No OTA or delivery payout mismatches found. Import statements on CashCall web or
+                  capture them in the Scan tab.
+                </Text>
+              </View>
+            ) : (
+              <View style={layout.isTablet ? s.gridTwo : s.stack}>
+                {(reconQuery.data?.mismatches ?? []).map((m) => (
+                  <View key={m.id} style={[s.card, layout.isTablet && s.gridCard]}>
+                    <View style={s.rowBetween}>
+                      <Text style={s.title}>
+                        {m.provider} · {m.referenceId}
+                      </Text>
+                      <Text
+                        style={[
+                          s.badge,
+                          m.classification === "CLEAN_MATCH"
+                            ? s.badgeOk
+                            : m.severity === "CRITICAL"
+                              ? s.badgeErr
+                              : s.badgeWarn
+                        ]}
+                      >
+                        {m.classification}
+                      </Text>
+                    </View>
+                    <Text style={s.sub}>
+                      [{m.vertical}] {m.businessDate} · Expected {m.expectedFormatted} vs Actual{" "}
+                      {m.actualFormatted}
+                    </Text>
+                    <Text style={s.sub}>{m.summaryText}</Text>
+                    <Text style={m.severity === "CRITICAL" ? s.err : s.warn}>
+                      Variance: {m.varianceFormatted}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -211,12 +270,27 @@ export default function CostsScreen() {
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#0B1220" },
-  pad: { padding: 16, gap: 12, paddingBottom: 32 },
+  pad: { gap: 12, paddingBottom: 32 },
   h1: { color: "#F8FAFC", fontSize: 22, fontWeight: "900" },
-  sub: { color: "#94A3B8", fontSize: 12.5 },
-  chipRow: { gap: 8 },
+  sub: { color: "#94A3B8", fontSize: 12.5, lineHeight: 18 },
+  segRow: { flexDirection: "row", gap: 8 },
+  segBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: "#111C2E",
+    borderColor: "#1E293B",
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8
+  },
+  segActive: { backgroundColor: "#064E3B", borderColor: "#10B981" },
+  segTxt: { color: "#94A3B8", fontSize: 12.5, fontWeight: "700" },
+  segTxtActive: { color: "#ECFDF5" },
+  chipRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
   chip: {
-    minHeight: 38,
+    minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: 99,
     backgroundColor: "#111C2E",
@@ -227,21 +301,25 @@ const s = StyleSheet.create({
   chipActive: { backgroundColor: "#064E3B", borderColor: "#10B981" },
   chipTxt: { color: "#94A3B8", fontSize: 12.5, fontWeight: "700" },
   chipTxtActive: { color: "#ECFDF5" },
-  budgetCard: {
-    backgroundColor: "#111C2E",
-    borderColor: "#1E293B",
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10
+  sampleHeader: {
+    backgroundColor: "#1E3A8A",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8
   },
-  bRow: { gap: 4 },
-  bLabelRow: { flexDirection: "row", justifyContent: "space-between" },
-  bName: { color: "#E2E8F0", fontSize: 12.5, fontWeight: "700" },
-  bNums: { fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  track: { height: 7, borderRadius: 99, backgroundColor: "#1E293B", overflow: "hidden" },
-  fill: { height: 7, borderRadius: 99 },
-  sectionLbl: { color: "#94A3B8", fontSize: 11, fontWeight: "800", letterSpacing: 0.6, marginTop: 2 },
+  sampleHeaderTxt: { color: "#DBEAFE", fontSize: 11.5, fontWeight: "800" },
+  banner: {
+    backgroundColor: "#064E3B",
+    borderColor: "#10B981",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10
+  },
+  bannerTxt: { color: "#ECFDF5", fontSize: 12.5, fontWeight: "700" },
+  sectionLbl: { color: "#94A3B8", fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },
+  stack: { gap: 12 },
+  gridTwo: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  gridCard: { width: "48.5%" },
   card: {
     backgroundColor: "#111C2E",
     borderColor: "#1E293B",
@@ -252,15 +330,16 @@ const s = StyleSheet.create({
   },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   title: { color: "#F8FAFC", fontSize: 14.5, fontWeight: "800", flex: 1 },
-  peer: { color: "#34D399", fontSize: 12.5, fontWeight: "700" },
-  badge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, overflow: "hidden" },
+  peer: { color: "#34D399", fontSize: 11.5, fontWeight: "700" },
+  badge: { fontSize: 10, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, overflow: "hidden" },
+  badgeOk: { backgroundColor: "#064E3B", color: "#6EE7B7" },
   badgeErr: { backgroundColor: "#450A0A", color: "#FCA5A5" },
   badgeWarn: { backgroundColor: "#451A03", color: "#FDE68A" },
-  ok: { color: "#34D399" },
+  ok: { color: "#34D399", fontWeight: "700", fontSize: 13 },
   err: { color: "#F87171", fontWeight: "800", fontSize: 13, fontVariant: ["tabular-nums"] },
   warn: { color: "#FBBF24", fontWeight: "800", fontSize: 13, fontVariant: ["tabular-nums"] },
   btn: {
-    minHeight: 40,
+    minHeight: 42,
     paddingHorizontal: 14,
     borderRadius: 10,
     backgroundColor: "#1E293B",
@@ -268,7 +347,5 @@ const s = StyleSheet.create({
     borderWidth: 1,
     justifyContent: "center"
   },
-  btnDone: { backgroundColor: "#064E3B", borderColor: "#10B981" },
-  btnTxt: { color: "#ECFDF5", fontSize: 12, fontWeight: "800" },
-  sentTxt: { color: "#6EE7B7", fontSize: 11.5, fontWeight: "600" }
+  btnTxt: { color: "#ECFDF5", fontSize: 12, fontWeight: "800" }
 });
