@@ -1,11 +1,10 @@
 import React from "react";
-import { CpaPartnerConsole } from "../../../components/CpaPartnerConsole";
+import { CpaLenderPortalPanel } from "../../../components/CpaLenderPortalPanel";
+import { requirePageSession } from "../../../lib/require-page-session";
 
-export default function CpaConsolePage() {
-  return (
-    <div>
-      <h1>Bookkeeper &amp; CPA Partner Console (Multi-Tenant Switcher)</h1>
-      <CpaPartnerConsole />
-    </div>
-  );
+export const dynamic = "force-dynamic";
+
+export default async function CpaConsolePage() {
+  await requirePageSession();
+  return <CpaLenderPortalPanel initialSection="pnl" />;
 }
