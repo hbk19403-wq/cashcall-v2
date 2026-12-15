@@ -117,12 +117,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link className="cc-nav-link" href="/dashboard/inventory">Key-Item Inventory</Link>
           <Link className="cc-nav-link" href="/dashboard/price-guard">Price Guard</Link>
           <Link className="cc-nav-link" href="/dashboard/accounting">QBO / CPA Close</Link>
-          <Link className="cc-nav-link" href="/dashboard/cpa">CPA Multi-Client</Link>
+          <Link className="cc-nav-link" href="/dashboard/cpa">CPA &amp; Lender Portal</Link>
           <Link className="cc-nav-link" href="/dashboard/ordering">Smart Ordering</Link>
-          <Link className="cc-nav-link" href="/dashboard/gpo">GPO CashBack</Link>
+          <Link className="cc-nav-link" href="/dashboard/gpo">Consent &amp; GPO Hooks</Link>
           <Link className="cc-nav-link" href="/dashboard/forecast">Seasonal Forecast</Link>
-          <Link className="cc-nav-link" href="/dashboard/bill-pay">Embedded AP Bill-Pay</Link>
-          <Link className="cc-nav-link" href="/dashboard/tax-docs">Tax &amp; Compliance Vault</Link>
+          <Link className="cc-nav-link" href="/dashboard/bill-pay">Payables &amp; Ledger Hooks</Link>
+          <Link className="cc-nav-link" href="/dashboard/tax-docs">Sales &amp; Occupancy Tax</Link>
           <Link className="cc-nav-link" href="/sandbox">Interactive Sandbox</Link>
           <Link className="cc-nav-link" href="/settings/integrations">Integrations</Link>
           <Link className="cc-nav-link" href="/settings/notifications">WhatsApp &amp; Alerts</Link>
@@ -206,10 +206,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="cc-mobile-sheet-grid">
               <Link className="cc-mobile-sheet-link" href="/dashboard/hotel" onClick={() => setMoreOpen(false)}>🏨 Hotel Night Audit</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>💳 Bill Pay (ACH)</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>💰 GPO Rebates</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/accounting" onClick={() => setMoreOpen(false)}>📒 QBO / CPA Close</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🔒 Document Vault</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/reconciliation" onClick={() => setMoreOpen(false)}>🔎 OTA &amp; 3PD Audit</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>📋 Payables &amp; Ledger</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>✅ Consent Ledger</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/cpa" onClick={() => setMoreOpen(false)}>📒 CPA &amp; Lender P&amp;L</Link>
+              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🧾 Tax Exports</Link>
               <Link className="cc-mobile-sheet-link" href="/settings/integrations" onClick={() => setMoreOpen(false)}>🔌 POS &amp; Payroll</Link>
               <Link className="cc-mobile-sheet-link" href="/settings/notifications" onClick={() => setMoreOpen(false)}>📲 6AM Brief</Link>
               <Link className="cc-mobile-sheet-link" href="/audit-free" onClick={() => setMoreOpen(false)}>🧾 Free Audit</Link>

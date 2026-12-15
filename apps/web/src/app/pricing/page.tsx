@@ -54,9 +54,9 @@ export default function PricingPage() {
           annual={PLANS.CORE_149_ANNUAL}
           monthly={PLANS.CORE_169_M2M}
           highlights={[
-            "Daily 6:00 AM SMS / WhatsApp / Email P&L digest",
+            "Daily 6:00 AM local-time SMS / WhatsApp / Email P&L digest",
             "POS & Payroll sync included (zero connector fees)",
-            "Verified vendor invoice OCR + price-creep alerts",
+            "Math-verified vendor invoice OCR + pack-size shrink & price-creep alerts",
             "2-way QuickBooks Online & Xero accounting sync"
           ]}
         />
@@ -65,9 +65,9 @@ export default function PricingPage() {
           monthly={PLANS.PRO_249_M2M}
           highlights={[
             "Everything in Restaurant Core",
-            "3PD delivery payout & sales-tax reconciliation",
-            "Key-item inventory CoGS, short-pay recovery & forecasts",
-            "Multi-unit roll-ups & read-only CPA / lender exports"
+            "DoorDash, Uber Eats & Grubhub payout & sales-tax reconciliation",
+            "Key-item inventory CoGS, short-pay recovery & seasonal forecasts",
+            "Multi-unit roll-ups, read-only CPA / lender portal & SHA-256 period close"
           ]}
         />
         <PlanCard
@@ -75,7 +75,7 @@ export default function PricingPage() {
           monthly={PLANS.CPA_139_M2M}
           highlights={[
             "Full Pro feature set for hospitality CPA & advisory firms",
-            "Multi-tenant CPA console & period-close control hashes",
+            "Read-only CPA/Lender roles, monthly P&L & sales-tax CSV exports",
             "Onboarding fee waived on both Annual & M2M billing"
           ]}
         />
@@ -87,10 +87,10 @@ export default function PricingPage() {
           annual={PLANS.HOTEL_CORE_179_ANNUAL}
           monthly={PLANS.HOTEL_CORE_199_M2M}
           highlights={[
-            "Daily Occupancy, ADR & RevPAR from PMS night-audit imports (Roadmap Phase 2)",
+            "Daily Occupancy, ADR & RevPAR from PMS night-audit CSV & PDF imports",
             "Daily 6:00 AM local-time owner digest (SMS / WhatsApp / Email)",
-            "Vendor & utility invoice OCR with OpEx vs. CapEx/PIP split",
-            "Price-creep alerts on linens, breakfast F&B, and supplies"
+            "Vendor & utility invoice OCR separating routine OpEx from CapEx / PIP",
+            "Price-creep & pack-size shrink alerts on linens, breakfast F&B & supplies"
           ]}
         />
         <PlanCard
@@ -98,28 +98,28 @@ export default function PricingPage() {
           monthly={PLANS.HOTEL_PRO_339_M2M}
           highlights={[
             "Everything in Hotel & Motel Core",
-            "Full CPOR & Net RevPAR (ex-OTA & post-OTA) with utility accruals (Roadmap Phase 3)",
-            "OTA virtual card & commission reconciliation (Roadmap Phase 4)",
-            "Housekeeping minutes-per-room tracking & read-only CPA / lender portal"
+            "Full CPOR & Net RevPAR (operating & post-OTA) with service-period utility accruals",
+            "Expedia, Booking.com, Airbnb & Vrbo virtual card & commission reconciliation",
+            "Housekeeping minutes-per-room tracking, utility leak alerts & read-only lender portal"
           ]}
         />
         <PlanCard
           annual={PLANS.HOTEL_CPA_149_ANNUAL}
           monthly={PLANS.HOTEL_CPA_169_M2M}
           highlights={[
-            "Full Hotel Pro stack for hotel CPA firms & management groups",
-            "Lender-ready P&L separating OpEx from CapEx / PIP",
+            "Full Hotel Pro stack for hotel CPA firms, lenders & management groups",
+            "USALI lender-ready P&L separating OpEx from CapEx / PIP + occupancy tax CSV",
             "Onboarding fee waived on both Annual & M2M billing"
           ]}
         />
       </div>
 
       <div className="cc-card" style={{ marginTop: 28, borderColor: "rgba(148,163,184,0.35)" }}>
-        <strong>Product Roadmap Notice (FinTech &amp; Hotel Ingestion):</strong> Embedded B2B Bill Pay (ACH / virtual
-        card), GPO rebates, and working-capital / PIP financing are <em>Roadmap items</em> pending licensed banking
-        partners; CashCall currently provisions accounting &amp; consent hooks only and executes zero money movement or
-        credit underwriting. Hotel PMS night-audit, utility accrual, and OTA reconciliation modules roll out sequentially
-        in v2.0 Phases 2–7.
+        <strong>FinTech Roadmap Notice:</strong> Embedded B2B Bill Pay (ACH / virtual card), GPO rebates, and
+        working-capital / PIP financing are <em>Roadmap items</em> pending licensed banking and lending partners.
+        CashCall v2.0 currently provisions vendor W-9 metadata, invoice payable status, append-only double-entry
+        accounting ledgers, and an append-only consent ledger only — executing zero live money movement, credit
+        underwriting, or third-party data sharing.
       </div>
     </div>
   );

@@ -5,9 +5,10 @@ import { AppShell } from "../components/AppShell";
 import "./globals.css";
 
 const SITE_URL = "https://cashcall.io";
-const SITE_TITLE = "CashCall — Know Your Exact Restaurant Profit Every Morning at 6:00 AM";
+const SITE_TITLE =
+  "CashCall — 6:00 AM Hospitality Margin Command Center for Restaurants, Hotels & Motels";
 const SITE_DESCRIPTION =
-  "AI-powered restaurant financial command center. Wake up at 6:00 AM to how much you made yesterday, exact Gross Margin %, burdened labor, prime cost, and broadliner invoice price-hike alerts—starting at $149/store/mo.";
+  "Two-vertical financial command center for independent restaurants and hotels & motels (20–150 keys). Daily 6:00 AM SMS/WhatsApp digests, Prime Cost, Occupancy, ADR, RevPAR, CPOR, Net RevPAR, OTA & 3PD payout reconciliation, and lender-ready P&Ls—starting at $149/mo.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: "image/jpeg",
-        alt: "CashCall — 6:00 AM Daily Restaurant Profit, Gross Margin % & Prime-Cost Command Center"
+        alt: "CashCall — 6:00 AM Hospitality Margin Command Center for Restaurants, Hotels & Motels"
       }
     ]
   },
