@@ -240,6 +240,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/tenant-db/sql/0009_cpa_readonly_and_exports.sql"
   );
+  const tenantFintechHooksPath = path.resolve(
+    __dirname,
+    "../packages/tenant-db/sql/0010_fintech_hooks_only.sql"
+  );
 
   const sql = neon(dbUrl);
 
@@ -308,7 +312,8 @@ async function main(): Promise<void> {
     ...(fs.existsSync(tenantPayoutReconcilPath) ? [tenantPayoutReconcilPath] : []),
     ...(fs.existsSync(tenantDigestDispatchPath) ? [tenantDigestDispatchPath] : []),
     ...(fs.existsSync(tenantAnomalyAlertsPath) ? [tenantAnomalyAlertsPath] : []),
-    ...(fs.existsSync(tenantCpaReadonlyPath) ? [tenantCpaReadonlyPath] : [])
+    ...(fs.existsSync(tenantCpaReadonlyPath) ? [tenantCpaReadonlyPath] : []),
+    ...(fs.existsSync(tenantFintechHooksPath) ? [tenantFintechHooksPath] : [])
   ];
   for (const tf of tenantFiles) {
     const tenantStatements = splitPostgresStatements(fs.readFileSync(tf, "utf8"));
@@ -342,6 +347,11 @@ async function main(): Promise<void> {
   await sql
     .query(
       "ALTER FUNCTION tenant_hbk.app_can_mutate_tenant_data() SET search_path = tenant_hbk, public"
+    )
+    .catch(() => null);
+  await sql
+    .query(
+      "ALTER FUNCTION tenant_hbk.enforce_append_only_record() SET search_path = tenant_hbk, public"
     )
     .catch(() => null);
 

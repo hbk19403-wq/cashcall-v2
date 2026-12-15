@@ -133,6 +133,12 @@ export const vendors = pgTable("vendors", {
   paymentTermsDays: smallint("payment_terms_days").notNull().default(7),
   acceptsVirtualCard: boolean("accepts_virtual_card").notNull().default(false),
   w9Status: text("w9_status").notNull().default("MISSING"),
+  w9VerifiedAt: timestamp("w9_verified_at", { withTimezone: true }),
+  w9VerifiedByUserId: text("w9_verified_by_user_id"),
+  taxIdLast4: char("tax_id_last4", { length: 4 }),
+  taxClassification: text("tax_classification"),
+  payableEnabled: boolean("payable_enabled").notNull().default(false),
+  encryptedRemitMetadataB64: text("encrypted_remit_metadata_b64"),
   is1099Eligible: boolean("is_1099_eligible").notNull().default(false),
   qboVendorId: text("qbo_vendor_id"),
   xeroContactId: text("xero_contact_id"),
@@ -192,6 +198,12 @@ export const invoices = pgTable(
     s3ObjectKey: text("s3_object_key").notNull(),
     fileSha256: char("file_sha256", { length: 64 }).notNull(),
     status: text("status").notNull(),
+    payableStatus: text("payable_status").notNull().default("NOT_PAYABLE"),
+    payableApprovedByUserId: text("payable_approved_by_user_id"),
+    payableApprovedAt: timestamp("payable_approved_at", { withTimezone: true }),
+    payableSecondApproverUserId: text("payable_second_approver_user_id"),
+    payableSecondApprovedAt: timestamp("payable_second_approved_at", { withTimezone: true }),
+    externalPaymentRef: text("external_payment_ref"),
     expenseClassification: text("expense_classification").notNull().default("OPEX"),
     servicePeriodStart: date("service_period_start"),
     servicePeriodEnd: date("service_period_end"),
@@ -1301,6 +1313,49 @@ export const operationalAnomalyAlerts = pgTable(
   ]
 );
 
+export const fintechDoubleEntryLedger = pgTable(
+  "fintech_double_entry_ledger",
+  {
+    id: text("id").primaryKey(),
+    entryGroupId: text("entry_group_id").notNull(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "restrict" }),
+    businessDate: date("business_date").notNull(),
+    sourceType: text("source_type").notNull(),
+    sourceId: text("source_id").notNull(),
+    accountCode: text("account_code").notNull(),
+    accountName: text("account_name").notNull(),
+    debitMillicents: bigint("debit_millicents", { mode: "bigint" }).notNull().default(0n),
+    creditMillicents: bigint("credit_millicents", { mode: "bigint" }).notNull().default(0n),
+    memo: text("memo"),
+    entryGroupSha256: char("entry_group_sha256", { length: 64 }).notNull(),
+    createdByUserId: text("created_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [
+    index("idx_fintech_ledger_loc_date").on(t.locationId, t.businessDate, t.entryGroupId),
+    index("idx_fintech_ledger_group").on(t.entryGroupId)
+  ]
+);
+
+export const tenantConsentLedger = pgTable(
+  "tenant_consent_ledger",
+  {
+    id: text("id").primaryKey(),
+    consentScope: text("consent_scope").notNull(),
+    action: text("action").notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    policyVersion: text("policy_version").notNull(),
+    consentTextSha256: char("consent_text_sha256", { length: 64 }).notNull(),
+    partnerName: text("partner_name"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [index("idx_tenant_consent_scope_time").on(t.consentScope, t.createdAt)]
+);
+
 export const TENANT_SILO_TABLE_NAMES = [
   "locations",
   "accounting_periods",
@@ -1357,7 +1412,9 @@ export const HOSPITALITY_V2_TENANT_TABLE_NAMES = [
   "delivery_payout_statements",
   "payout_reconciliation_mismatches",
   "digest_dispatch_log",
-  "operational_anomaly_alerts"
+  "operational_anomaly_alerts",
+  "fintech_double_entry_ledger",
+  "tenant_consent_ledger"
 ] as const;
 
 export const ALL_TENANT_SILO_TABLE_NAMES = [

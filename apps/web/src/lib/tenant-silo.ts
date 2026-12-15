@@ -165,7 +165,8 @@ function locateTenantSqlFiles(): string[] {
         "0006_payout_reconciliation.sql",
         "0007_digest_dispatch.sql",
         "0008_anomaly_alerts.sql",
-        "0009_cpa_readonly_and_exports.sql"
+        "0009_cpa_readonly_and_exports.sql",
+        "0010_fintech_hooks_only.sql"
       ]
         .map((f) => path.join(dir, f))
         .filter((p) => fs.existsSync(p));
@@ -219,6 +220,9 @@ export async function provisionTenantSiloSchema(params: {
     .catch(() => null);
   await sql
     .query(`ALTER FUNCTION "${schemaName}".app_can_mutate_tenant_data() SET search_path = "${schemaName}", public`)
+    .catch(() => null);
+  await sql
+    .query(`ALTER FUNCTION "${schemaName}".enforce_append_only_record() SET search_path = "${schemaName}", public`)
     .catch(() => null);
 
   // Seed starter locations (capped at 25 initial rows to keep signup fast; org can add up to 500)

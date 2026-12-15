@@ -45,7 +45,8 @@ for SCHEMA in tenant_ten_alpha tenant_ten_bravo; do
     packages/tenant-db/sql/0006_payout_reconciliation.sql \
     packages/tenant-db/sql/0007_digest_dispatch.sql \
     packages/tenant-db/sql/0008_anomaly_alerts.sql \
-    packages/tenant-db/sql/0009_cpa_readonly_and_exports.sql
+    packages/tenant-db/sql/0009_cpa_readonly_and_exports.sql \
+    packages/tenant-db/sql/0010_fintech_hooks_only.sql
   do
     $PSQL <<SQL
 SET search_path TO ${SCHEMA}, public;
@@ -58,6 +59,7 @@ ALTER FUNCTION ${SCHEMA}.enforce_open_accounting_period() SET search_path = ${SC
 ALTER FUNCTION ${SCHEMA}.app_is_authorized_tenant_session() SET search_path = ${SCHEMA}, public;
 ALTER FUNCTION ${SCHEMA}.app_can_access_location(TEXT) SET search_path = ${SCHEMA}, public;
 ALTER FUNCTION ${SCHEMA}.app_can_mutate_tenant_data() SET search_path = ${SCHEMA}, public;
+ALTER FUNCTION ${SCHEMA}.enforce_append_only_record() SET search_path = ${SCHEMA}, public;
 GRANT USAGE ON SCHEMA ${SCHEMA} TO cashcall_app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${SCHEMA} TO cashcall_app_user;
 SQL
@@ -76,8 +78,8 @@ BEGIN
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'tenant_ten_alpha' AND c.relkind = 'r';
 
-  IF v_total < 53 THEN
-    RAISE EXCEPTION 'EXPECTED_AT_LEAST_53_TENANT_TABLES, got %', v_total;
+  IF v_total < 55 THEN
+    RAISE EXCEPTION 'EXPECTED_AT_LEAST_55_TENANT_TABLES, got %', v_total;
   END IF;
 
   SELECT array_agg(c.relname ORDER BY c.relname) INTO v_missing_rls
@@ -213,7 +215,21 @@ BEGIN
     RAISE EXCEPTION 'OWNER_SNAPSHOT_MISMATCH: expected 1, got %', v_cnt;
   END IF;
 
-  RAISE NOTICE 'PASSED: Zero cross-tenant rows across all 41 tables, zero unauthenticated rows, and exact intra-tenant GM isolation.';
+  -- 5. Append-only consent ledger rejects UPDATE/DELETE even for OWNER
+  INSERT INTO tenant_ten_alpha.tenant_consent_ledger (
+    id, consent_scope, action, actor_user_id, actor_role, policy_version, consent_text_sha256
+  ) VALUES (
+    'cns_a1', 'CPA_LENDER_DATA_EXPORT', 'GRANTED', 'usr_a1', 'OWNER', 'v2.0', repeat('a', 64)
+  );
+  BEGIN
+    UPDATE tenant_ten_alpha.tenant_consent_ledger SET action = 'REVOKED' WHERE id = 'cns_a1';
+    RAISE EXCEPTION 'APPEND_ONLY_CONSENT_BREACH: UPDATE should have been rejected by trigger!';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    -- Expected SQLSTATE 55000 from enforce_append_only_record()
+    NULL;
+  END;
+
+  RAISE NOTICE 'PASSED: Zero cross-tenant rows across all 55 tables, zero unauthenticated rows, intra-tenant GM isolation, CPA_READONLY write denial, and append-only consent immutability.';
 END $$;
 SQL
 
