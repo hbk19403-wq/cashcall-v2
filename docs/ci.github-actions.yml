@@ -51,6 +51,8 @@ jobs:
         run: npx vitest run tests/phase7
       - name: Phase 8 — Mobile API 26–35, Verified Deep Links, >=600dp Tablet & Offline Queue
         run: npx vitest run tests/phase8
+      - name: Phase 9 — Fintech Hooks Only (Vendors, Payable Status, Append-Only Ledger, Consent & Quarantine)
+        run: npx vitest run tests/phase9
       - name: Mobile Strict TypeScript Check
         run: npm --prefix apps/mobile run typecheck
       - name: Next.js Production Build
