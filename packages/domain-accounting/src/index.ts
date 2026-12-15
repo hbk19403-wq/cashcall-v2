@@ -533,3 +533,4 @@ export function buildDeterministicSandboxState(): DeterministicSandboxPayload {
 export * from "./hotel-kpis.js";
 export * from "./hospitality-v2.js";
 export * from "./cpa-exports.js";
+export * from "./fintech-hooks.js";
