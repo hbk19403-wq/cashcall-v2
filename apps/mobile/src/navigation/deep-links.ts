@@ -64,6 +64,21 @@ export function parseVerifiedDeepLink(rawUrl: string | null | undefined): DeepLi
     return { ok: false, reason: "INVALID_URL" };
   }
 
+  // Reject raw or percent-encoded path traversal BEFORE WHATWG URL normalizes dot-segments
+  const rawLower = trimmed.toLowerCase();
+  if (
+    rawLower.includes("..") ||
+    rawLower.includes("%2e%2e") ||
+    rawLower.includes("%2e.") ||
+    rawLower.includes(".%2e") ||
+    rawLower.includes("\\") ||
+    rawLower.includes("%5c") ||
+    rawLower.includes("%00") ||
+    rawLower.includes("\0")
+  ) {
+    return { ok: false, reason: "HOSTILE_PATH" };
+  }
+
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
