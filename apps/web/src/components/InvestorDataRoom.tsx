@@ -40,11 +40,11 @@ function fmtUsd(n: number): string {
   return `$${n.toFixed(2)}`;
 }
 
-export function InvestorDataRoom() {
+export function InvestorDataRoom({ isAuthenticated = false }: { readonly isAuthenticated?: boolean }) {
   const m = SINGLE_TRUTH_METRICS;
   const [data, setData] = useState<InvestorMetricsResponse | null>(null);
   const [modeledRooftops, setModeledRooftops] = useState<number>(m.month18Rooftops);
-  const [hasSessionDocAccess, setHasSessionDocAccess] = useState<boolean>(false);
+  const [hasSessionDocAccess, setHasSessionDocAccess] = useState<boolean>(isAuthenticated);
   const [gateOpen, setGateOpen] = useState<boolean>(false);
   const [fullName, setFullName] = useState<string>("");
   const [workEmail, setWorkEmail] = useState<string>("");
@@ -60,6 +60,7 @@ export function InvestorDataRoom() {
   } | null>(null);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     void (async () => {
       try {
         const res = await fetch("/api/investors/metrics", { cache: "no-store" });
@@ -74,7 +75,7 @@ export function InvestorDataRoom() {
         /* signed-out visitor uses confidentiality gate */
       }
     })();
-  }, []);
+  }, [isAuthenticated]);
 
   function triggerDownload(url: string) {
     const a = document.createElement("a");
@@ -157,13 +158,14 @@ export function InvestorDataRoom() {
         <div>
           <span className="cc-badge cc-badge-ok">ECOSYSTEM VALUATION &amp; COMPARATIVE UVP</span>
           <h1 style={{ margin: "10px 0 6px 0", fontSize: 30, lineHeight: 1.2 }}>
-            CashCall — The AI Profit &amp; Embedded FinTech OS for US Independent Restaurants
+            CashCall — Two-Vertical Hospitality Margin OS for Independent Restaurants &amp; Hotels (20–150 Keys)
           </h1>
-          <p style={{ margin: 0, color: "#cbd5e1", maxWidth: 800, lineHeight: 1.6 }}>
-            Engineered by active multi-unit operators managing 35+ locations across GA, TX, NJ, PA &amp; FL.
-            CashCall unifies POS-agnostic daily profit intelligence, ±$0.02 math-verified invoice OCR,
-            per-tenant isolated security, and embedded B2B treasury rails—delivering a 15-minute setup at
-            60% lower cost than legacy restaurant ERPs.
+          <p style={{ margin: 0, color: "#cbd5e1", maxWidth: 820, lineHeight: 1.6 }}>
+            Built by multi-unit hospitality operators for independent restaurants and 20–150 key
+            hotels &amp; motels. CashCall unifies POS &amp; PMS night-audit intelligence, ±$0.02
+            math-verified invoice OCR, OTA/3PD payout reconciliation, per-tenant isolated security
+            (55/55 <code>FORCE RLS</code> tables), and CPA/Lender-ready P&amp;Ls—with Horizon 2–3
+            embedded FinTech accounting &amp; consent hooks provisioned for licensed partners.
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -182,34 +184,44 @@ export function InvestorDataRoom() {
         </div>
       </div>
 
-      {/* Live Control Plane Telemetry Strip */}
+      {/* Live Architecture & Control Plane Telemetry Strip */}
       <section className="cc-card" style={{ borderColor: "#10b981", marginBottom: 0 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#34d399", marginBottom: 10, letterSpacing: "0.04em" }}>
-          LIVE PRODUCTION TELEMETRY (ANONYMIZED CONTROL PLANE COUNTS)
+          {data
+            ? "LIVE PRODUCTION TELEMETRY (ANONYMIZED CONTROL PLANE COUNTS)"
+            : "VERIFIED PRODUCTION ARCHITECTURE & MODELED UNIT ECONOMICS"}
         </div>
         <div className="cc-grid" style={{ marginBottom: 0 }}>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Live Isolated Silos / Stores</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
-              {data ? `${data.liveTelemetry.totalTenants} Silos · ${data.liveTelemetry.activeLocations + data.liveTelemetry.trialLocations} Locs` : "Loading..."}
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+              {data ? "Live Isolated Silos / Units" : "Live Database Isolation (v2.0)"}
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>
+              {data
+                ? `${data.liveTelemetry.totalTenants} Silos · ${data.liveTelemetry.activeLocations + data.liveTelemetry.trialLocations} Units`
+                : "75 Tables · 55/55 RLS"}
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Founding-Sales CRM Pipeline</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
-              {data ? `${data.liveTelemetry.crmTargetAccounts} Targets · ${data.liveTelemetry.crmAddressableRooftops}+ Locs` : "40 Targets · 450+ Locs"}
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+              {data ? "Founding-Sales CRM Pipeline" : "Two-Vertical SaaS Pricing (Annual)"}
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              {data
+                ? `${data.liveTelemetry.crmTargetAccounts} Targets · ${data.liveTelemetry.crmAddressableRooftops}+ Locs`
+                : "Rest. $149–$219 · Hotel $179–$299"}
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Cloud Infra Cost / Store</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Cloud Infra Cost / Unit</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>
               ${m.infraCostPerStoreMonthlyUsd.toFixed(2)}/mo
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Target NRR (SaaS + FinTech)</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
-              118% NRR
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Target NRR (H2–H3 Model)</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#34d399", marginTop: 4 }}>
+              118% Target NRR
             </div>
           </div>
         </div>
@@ -252,7 +264,9 @@ export function InvestorDataRoom() {
           <div>
             <h2 style={{ margin: 0, fontSize: 20 }}>Interactive Rooftop → Ecosystem Valuation &amp; AP Flow Modeler</h2>
             <p style={{ margin: "4px 0 0 0", fontSize: 12.5, color: "#94a3b8" }}>
-              5-Layer Ecosystem Stack: <strong>${m.horizon1BlendedSaasArpuUsd}/mo SaaS</strong> → <strong>${m.horizon2BlendedArpuUsd}/mo H2 Base</strong> (+GPO &amp; AP Interchange) → <strong>$328/mo H3 Full Attach</strong> (+AI Virtual CFO &amp; Underwriting).
+              Modeled 5-Layer Roadmap Stack: <strong>${m.horizon1BlendedSaasArpuUsd}/mo H1 SaaS (Live)</strong> →{" "}
+              <strong>${m.horizon2BlendedArpuUsd}/mo H2 Roadmap</strong> (+GPO &amp; AP Interchange via licensed partners) →{" "}
+              <strong>$328/mo H3 Roadmap</strong> (+AI Virtual CFO &amp; PIP/Working-Capital Financing).
             </p>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -292,11 +306,11 @@ export function InvestorDataRoom() {
             <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>Est. GM: {grossMarginPct}% ({fmtUsd(grossProfit)})</div>
           </div>
           <div style={{ background: "#064e3b", border: "1px solid #10b981", padding: 14, borderRadius: 10 }}>
-            <div style={{ fontSize: 12, color: "#a7f3d0" }}>Blended Ecosystem ARR (H2–H3)</div>
+            <div style={{ fontSize: 12, color: "#a7f3d0" }}>Modeled Blended Ecosystem ARR (H2–H3 Roadmap)</div>
             <div style={{ fontSize: 21, fontWeight: 900, color: "#ecfdf5", marginTop: 4 }}>
               {fmtUsd(blendedArr)} – {fmtUsd(fullEcosystemArr)}
             </div>
-            <div style={{ fontSize: 11, color: "#a7f3d0", marginTop: 2 }}>SaaS + Bill Pay + GPO + CFO + Credit</div>
+            <div style={{ fontSize: 11, color: "#a7f3d0", marginTop: 2 }}>H1 Live SaaS + H2–H3 FinTech Roadmap</div>
           </div>
           <div style={{ background: "#0b1220", padding: 14, borderRadius: 10 }}>
             <div style={{ fontSize: 12, color: "#94a3b8" }}>Annualized B2B AP Flow (GMV)</div>
@@ -323,27 +337,35 @@ export function InvestorDataRoom() {
         </p>
         <div className="cc-grid" style={{ marginBottom: 0 }}>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #10b981" }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#34d399" }}>1. Day-1 Daily P&amp;L (No Recipe Wall)</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#34d399" }}>1. Dual-Vertical 6:00 AM Brief (Live)</div>
             <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
-              Rolling 7-day Food Cost %, 1.14× burdened shift labor, and 3PD-normalized Net Sales land at <strong>6:00 AM</strong> within 15 minutes of signup—eliminating 60–90 day ERP onboarding churn.
+              Restaurants get True Net Sales, 7-day rolling Food Cost %, 1.14× Labor % &amp; Prime
+              Cost. Hotels (20–150 keys) get Occupancy, ADR, RevPAR, accrued CPOR &amp; Net RevPAR
+              at <strong>6:00 AM local time</strong>—zero invented numbers.
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #38bdf8" }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#38bdf8" }}>2. Multi-POS &amp; Specialty Native</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#38bdf8" }}>2. POS, PMS, OTA &amp; 3PD Audit (Live)</div>
             <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
-              Unlike Toast-locked xtraCHEF, CashCall unifies Toast, Square, and Clover alongside catch-weight Sysco, US Foods, Restaurant Depot, Halal &amp; ethnic specialty invoices.
+              POS-agnostic (Toast, Square, Clover) plus Hotel PMS night-audit imports (Cloudbeds
+              CSV, Oracle OPERA PDF, custom CSV), Expedia/Booking virtual card audits, DoorDash/Uber
+              Eats commission tie-outs, and math-verified OCR.
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #a78bfa" }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#c4b5fd" }}>3. True Cryptographic Data Ownership</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#c4b5fd" }}>3. Isolated Silos &amp; Lender Close (Live)</div>
             <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
-              Per-tenant schemas, 17 <code>FORCE RLS</code> tables, AWS KMS DEKs, and browser-side Web Crypto <code>AES-256-GCM</code> vault—with a contractual <strong>zero vendor data resale</strong> guarantee.
+              Per-tenant schemas, <strong>55/55 <code>FORCE RLS</code> tables</strong>, per-org AWS
+              KMS envelope encryption, strictly read-only CPA/Lender roles, OpEx vs. CapEx/PIP
+              P&amp;Ls, and SHA-256 period close hashes.
             </div>
           </div>
           <div style={{ background: "#0b1220", padding: 12, borderRadius: 8, borderTop: "2px solid #fbbf24" }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#fcd34d" }}>4. Net-Free Economics via FinTech</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#fcd34d" }}>4. FinTech Hooks Ready (H2–H3 Roadmap)</div>
             <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 4, lineHeight: 1.5 }}>
-              Operators keep <strong>70%–75%</strong> of collective GPO rebates plus automated surcharge-guarded Bill Pay—turning software from a cost center into a self-funding profit loop.
+              Vendor W-9 master, payable status workflow, append-only double-entry ledger, and
+              consent ledger are live today; ACH/virtual-card Bill Pay, GPO rebates &amp; PIP
+              financing activate in Horizon 2–3 with licensed partners.
             </div>
           </div>
         </div>
@@ -351,7 +373,7 @@ export function InvestorDataRoom() {
 
       {/* Expanded 5-Way Comparative UVP Matrix */}
       <section className="cc-card" style={{ overflowX: "auto", marginBottom: 0 }}>
-        <h2 style={{ marginTop: 0, fontSize: 20 }}>Comparative UVP vs. Restaurant Back-Office Alternatives</h2>
+        <h2 style={{ marginTop: 0, fontSize: 20 }}>Comparative UVP vs. Hospitality Back-Office Alternatives</h2>
         <table className="cc-table">
           <thead>
             <tr>
@@ -365,56 +387,48 @@ export function InvestorDataRoom() {
           </thead>
           <tbody>
             <tr>
-              <td><strong>All-In Monthly Price</strong></td>
-              <td><strong style={{ color: "#34d399" }}>$119 CPA · $149–$219</strong></td>
+              <td><strong>All-In Monthly Price (Annual)</strong></td>
+              <td><strong style={{ color: "#34d399" }}>Rest. $149–$219 · Hotel $179–$299 · CPA $119/$149</strong></td>
               <td>$450–$650+/store + setup</td>
               <td>$330–$400+/store</td>
               <td>~$199–$399/store</td>
               <td>$300–$500+/store</td>
             </tr>
             <tr>
-              <td><strong>Time to First Value</strong></td>
-              <td><strong>15 min · Zero recipes</strong></td>
-              <td>60–90 days (heavy ERP)</td>
-              <td>2–4 weeks</td>
-              <td>3–6 weeks (recipe wall)</td>
-              <td>2–3 weeks (AP only)</td>
+              <td><strong>Hospitality Verticals</strong></td>
+              <td><strong>Restaurants + Hotels &amp; Motels (20–150 keys)</strong></td>
+              <td>Restaurants only</td>
+              <td>Restaurants only</td>
+              <td>Restaurants only (Toast)</td>
+              <td>Restaurants / general AP</td>
             </tr>
             <tr>
-              <td><strong>POS Freedom</strong></td>
-              <td><strong>Toast, Square &amp; Clover</strong></td>
-              <td>Multi-POS</td>
-              <td>Multi-POS</td>
+              <td><strong>POS, PMS &amp; Payout Audits</strong></td>
+              <td><strong>Toast/Square/Clover + Cloudbeds/OPERA + OTA/3PD Recon</strong></td>
+              <td>Multi-POS (no Hotel PMS)</td>
+              <td>Multi-POS (no OTA audit)</td>
               <td>Toast-locked only</td>
               <td>Limited POS sales focus</td>
             </tr>
             <tr>
               <td><strong>Daily Owner Retention Hook</strong></td>
-              <td><strong>6:00 AM WhatsApp $/day + 1-tap dispute</strong></td>
+              <td><strong>6:00 AM local-time SMS/WhatsApp + deep links</strong></td>
               <td>Month-end desktop P&amp;L</td>
               <td>Weekly email report</td>
               <td>Web dashboard only</td>
               <td>None (AP inbox only)</td>
             </tr>
             <tr>
-              <td><strong>Payroll &amp; Shift OT Pulse</strong></td>
-              <td><strong>Included (1.14× burden)</strong></td>
+              <td><strong>Payroll, Labor &amp; Housekeeping</strong></td>
+              <td><strong>Kitchen 1.14× Labor + Hotel Min/Room &amp; Utility CPOR</strong></td>
               <td>Paid add-on module</td>
               <td>No payroll sync</td>
               <td>Separate Toast Payroll</td>
-              <td>No labor / OT tracking</td>
+              <td>No labor / CPOR tracking</td>
             </tr>
             <tr>
-              <td><strong>Specialty / Depot / Catch-Wt</strong></td>
-              <td><strong>Native AI OCR + pgvector</strong></td>
-              <td>Broadliner EDI focus</td>
-              <td>Human-keyed (24–48h)</td>
-              <td>Broadliner focus</td>
-              <td>AP focus (no live SKU guard)</td>
-            </tr>
-            <tr>
-              <td><strong>Accounting &amp; Math Gate</strong></td>
-              <td><strong>BigInt + ±$0.02 gate</strong></td>
+              <td><strong>Accounting, Math Gate &amp; Close</strong></td>
+              <td><strong>Integer millicents · ±$0.02 gate · OpEx/CapEx + SHA-256 close</strong></td>
               <td>Manual AP review</td>
               <td>Human OCR review</td>
               <td>Basic tolerance</td>
@@ -422,15 +436,15 @@ export function InvestorDataRoom() {
             </tr>
             <tr>
               <td><strong>Data Isolation &amp; Privacy</strong></td>
-              <td><strong>Isolated DB + KMS Envelope Encryption · Zero resale</strong></td>
+              <td><strong>Isolated Schema + 55/55 FORCE RLS + AWS KMS · Zero resale</strong></td>
               <td>Shared multi-tenant DB</td>
               <td>Shared DB</td>
               <td>Shared Toast cloud</td>
               <td>Shared multi-tenant DB</td>
             </tr>
             <tr>
-              <td><strong>Embedded AP + GPO Rebates</strong></td>
-              <td><strong>Surcharge-guarded ACH / V-Card + 70% GPO back</strong></td>
+              <td><strong>Embedded AP, GPO &amp; PIP Financing</strong></td>
+              <td><strong>Roadmap (Vendor W-9, Ledger &amp; Consent Hooks Live)</strong></td>
               <td>Paid AP · no GPO share</td>
               <td>Paid bill-pay · no GPO</td>
               <td>No GPO rebates</td>
@@ -460,15 +474,15 @@ export function InvestorDataRoom() {
               Institutional Architecture &amp; Systems Specification (SRS / SAD v1.0-PROD)
             </h2>
             <p style={{ margin: "0 0 10px 0", fontSize: 13.5, color: "#cbd5e1", lineHeight: 1.6 }}>
-              Complete engineering &amp; security diligence blueprint covering the 5-layer cloud topology, all{" "}
-              <strong>16 PostgreSQL 16 DDL modules (17 <code>FORCE RLS</code> tables + <code>pgvector</code>)</strong>,
-              3-tier hybrid cryptography (AWS KMS envelope DEKs + client-side Web Crypto <code>AES-256-GCM</code>),{" "}
-              <strong>10 realistic UI portal snapshots</strong>, Models A–D embedded FinTech rails, balanced double-entry
-              CPA journal entries, and the 5,000+ location scale plan.
+              Original architectural diligence blueprint covering the 5-layer cloud topology,
+              PostgreSQL 16 isolation modules, AWS KMS envelope cryptography, double-entry CPA
+              accounting design, Horizon 2–3 FinTech roadmap rails, and the 5,000+ hospitality unit
+              scale plan (now extended in v2.0 to 75 live tables with 55/55 <code>FORCE RLS</code>{" "}
+              across Restaurants and Hotels &amp; Motels).
             </p>
             <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "#a7f3d0" }}>
-              <span>✓ Authored by Syam Namballa (35+ locations)</span>
-              <span>✓ SOC 2 Type II &amp; &lt;72h Crypto-Shredding Spec</span>
+              <span>✓ Authored by Syam Namballa</span>
+              <span>✓ SOC 2-Aligned Controls &amp; &lt;72h Crypto-Shredding Spec</span>
               <span>✓ Gated Confidential Distribution</span>
             </div>
           </div>
@@ -516,12 +530,12 @@ export function InvestorDataRoom() {
 
       <div className="cc-grid" style={{ marginBottom: 0 }}>
         <section className="cc-card" style={{ marginBottom: 0 }}>
-          <h2 style={{ marginTop: 0, fontSize: 18 }}>Verified Production Architecture Proof</h2>
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>Verified Production Architecture Proof (v2.0 Live)</h2>
           <ul style={{ margin: 0, paddingLeft: 18, color: "#cbd5e1", lineHeight: 1.75, fontSize: 13.5 }}>
-            <li><strong>55-Table Isolation Architecture:</strong> 15 Control Plane tables + 40 isolated tables per restaurant schema with 17 <code>FORCE ROW LEVEL SECURITY</code> policies.</li>
-            <li><strong>Cryptographic Vaults:</strong> Per-tenant HKDF + AES-256-GCM encrypted OAuth tokens &amp; AWS KMS envelope sealing.</li>
-            <li><strong>Live Production Rails:</strong> Dedicated Stripe billing (30d trial + 1-click cancel), Live Square Production OAuth, Day-1 Toast POS sync, Intuit QBO OAuth, Resend 6:00 AM daily cron.</li>
-            <li><strong>Automated Verification:</strong> 23 / 23 Vitest suites (82 tests including 10,000-run property-based penny allocation &amp; 60,000-row BigInt stress tests).</li>
+            <li><strong>75-Table Dual-Vertical Isolation:</strong> 20 Control Plane tables + 55 isolated tenant tables per hospitality schema with <strong>55/55 (100%) <code>FORCE ROW LEVEL SECURITY</code></strong> policies and CI cross-tenant zero-row tests.</li>
+            <li><strong>Server-Side Envelope Encryption &amp; Mobile Keystore:</strong> Per-tenant AWS KMS DEKs for OAuth/provider credentials, STS-scoped S3 invoice vault, and Android Keystore / iOS Keychain + biometric unlock on mobile.</li>
+            <li><strong>Shipped Phases 0–9:</strong> Two-vertical Restaurants + Hotels &amp; Motels (Night Audit, CPOR, Net RevPAR, OTA &amp; 3PD Recon, 6:00 AM DST-aware digests, CPA/Lender OpEx vs. CapEx/PIP P&amp;L + SHA-256 period close, Expo mobile API 26–35, and Phase 9 FinTech accounting/consent hooks).</li>
+            <li><strong>Automated Verification:</strong> 44+ Vitest suites (170+ tests covering property-based millicent/ratio formulas, cross-tenant RLS isolation, golden OCR math gates, DST digest schedules, and read-only CPA/Lender enforcement).</li>
           </ul>
         </section>
 

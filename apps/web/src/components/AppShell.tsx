@@ -5,19 +5,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton } from "./SignOutButton";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  isAuthenticated = false
+}: {
+  children: React.ReactNode;
+  isAuthenticated?: boolean;
+}) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState<boolean>(false);
   const isLanding = pathname === "/";
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   const isGuestPublic =
+    !isAuthenticated ||
     pathname === "/sandbox" ||
     pathname === "/audit-free" ||
     pathname === "/investors" ||
     pathname.startsWith("/investors/") ||
     pathname === "/partners" ||
     pathname === "/pricing" ||
-    pathname === "/security";
+    pathname === "/security" ||
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
+    pathname === "/dpa" ||
+    pathname === "/login" ||
+    pathname === "/signup";
 
   if (isLanding) {
     return <div className="cc-landing-root">{children}</div>;
@@ -109,30 +121,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
             CashCall
           </Link>
-          <Link className="cc-nav-link" href="/dashboard">Prime Cost Command</Link>
-          <Link className="cc-nav-link" href="/dashboard/hotel">Hotels &amp; Motels (Night Audit)</Link>
-          <Link className="cc-nav-link" href="/dashboard/reconciliation">Payout Reconciliation (OTA &amp; 3PD)</Link>
-          <Link className="cc-nav-link" href="/dashboard/rollup">Multi-Store Roll-Up</Link>
-          <Link className="cc-nav-link" href="/dashboard/invoices">Invoices &amp; OCR</Link>
-          <Link className="cc-nav-link" href="/dashboard/inventory">Key-Item Inventory</Link>
-          <Link className="cc-nav-link" href="/dashboard/price-guard">Price Guard</Link>
-          <Link className="cc-nav-link" href="/dashboard/accounting">QBO / CPA Close</Link>
-          <Link className="cc-nav-link" href="/dashboard/cpa">CPA &amp; Lender Portal</Link>
-          <Link className="cc-nav-link" href="/dashboard/ordering">Smart Ordering</Link>
-          <Link className="cc-nav-link" href="/dashboard/gpo">Consent &amp; GPO Hooks</Link>
-          <Link className="cc-nav-link" href="/dashboard/forecast">Seasonal Forecast</Link>
-          <Link className="cc-nav-link" href="/dashboard/bill-pay">Payables &amp; Ledger Hooks</Link>
-          <Link className="cc-nav-link" href="/dashboard/tax-docs">Sales &amp; Occupancy Tax</Link>
-          <Link className="cc-nav-link" href="/sandbox">Interactive Sandbox</Link>
-          <Link className="cc-nav-link" href="/settings/integrations">Integrations</Link>
-          <Link className="cc-nav-link" href="/settings/notifications">WhatsApp &amp; Alerts</Link>
-          <Link className="cc-nav-link" href="/settings/billing">Billing &amp; Plan</Link>
-          <Link className="cc-nav-link" href="/audit-free">Free 90-Day Audit</Link>
-          <SignOutButton />
+          {isAuthenticated ? (
+            <>
+              <Link className="cc-nav-link" href="/dashboard">Prime Cost Command</Link>
+              <Link className="cc-nav-link" href="/dashboard/hotel">Hotels &amp; Motels (Night Audit)</Link>
+              <Link className="cc-nav-link" href="/dashboard/reconciliation">Payout Reconciliation (OTA &amp; 3PD)</Link>
+              <Link className="cc-nav-link" href="/dashboard/rollup">Multi-Store Roll-Up</Link>
+              <Link className="cc-nav-link" href="/dashboard/invoices">Invoices &amp; OCR</Link>
+              <Link className="cc-nav-link" href="/dashboard/inventory">Key-Item Inventory</Link>
+              <Link className="cc-nav-link" href="/dashboard/price-guard">Price Guard</Link>
+              <Link className="cc-nav-link" href="/dashboard/accounting">QBO / CPA Close</Link>
+              <Link className="cc-nav-link" href="/dashboard/cpa">CPA &amp; Lender Portal</Link>
+              <Link className="cc-nav-link" href="/dashboard/ordering">Smart Ordering</Link>
+              <Link className="cc-nav-link" href="/dashboard/gpo">Consent &amp; GPO Hooks</Link>
+              <Link className="cc-nav-link" href="/dashboard/forecast">Seasonal Forecast</Link>
+              <Link className="cc-nav-link" href="/dashboard/bill-pay">Payables &amp; Ledger Hooks</Link>
+              <Link className="cc-nav-link" href="/dashboard/tax-docs">Sales &amp; Occupancy Tax</Link>
+              <Link className="cc-nav-link" href="/sandbox">Interactive Sandbox</Link>
+              <Link className="cc-nav-link" href="/settings/integrations">Integrations</Link>
+              <Link className="cc-nav-link" href="/settings/notifications">WhatsApp &amp; Alerts</Link>
+              <Link className="cc-nav-link" href="/settings/billing">Billing &amp; Plan</Link>
+              <Link className="cc-nav-link" href="/audit-free">Free 90-Day Audit</Link>
+              <SignOutButton />
+            </>
+          ) : (
+            <>
+              <Link className="cc-nav-link" href="/">Home</Link>
+              <Link className="cc-nav-link" href="/sandbox">Interactive Sandbox</Link>
+              <Link className="cc-nav-link" href="/pricing">Pricing (Restaurants &amp; Hotels)</Link>
+              <Link className="cc-nav-link" href="/partners">CPA Partners</Link>
+              <Link className="cc-nav-link" href="/audit-free">Free 90-Day Audit</Link>
+              <Link className="cc-nav-link" href="/investors">Investors &amp; NDA</Link>
+              <Link className="cc-nav-link" href="/security">Security &amp; Isolation</Link>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+                <Link
+                  href="/signup"
+                  className="cc-btn-primary"
+                  style={{ textAlign: "center", textDecoration: "none", fontSize: 13 }}
+                >
+                  Start 30-Day Free Trial →
+                </Link>
+                <Link
+                  href="/login"
+                  className="cc-btn-print"
+                  style={{ textAlign: "center", textDecoration: "none", fontSize: 13 }}
+                >
+                  Operator Sign In
+                </Link>
+              </div>
+            </>
+          )}
           <hr style={{ borderColor: "#1f2937", width: "100%" }} />
-          <Link className="cc-nav-link" href="/pricing">Pricing</Link>
-          <Link className="cc-nav-link" href="/investors">Investors</Link>
-          <Link className="cc-nav-link" href="/security">Security &amp; Isolation</Link>
+          {isAuthenticated ? (
+            <>
+              <Link className="cc-nav-link" href="/pricing">Pricing</Link>
+              <Link className="cc-nav-link" href="/partners">CPA Partners</Link>
+              <Link className="cc-nav-link" href="/investors">Investors</Link>
+              <Link className="cc-nav-link" href="/security">Security &amp; Isolation</Link>
+            </>
+          ) : null}
           <Link className="cc-nav-link" href="/privacy">Privacy Policy</Link>
           <Link className="cc-nav-link" href="/terms">Terms of Service</Link>
           <Link className="cc-nav-link" href="/dpa">DPA</Link>
@@ -205,14 +252,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <div className="cc-mobile-sheet-grid">
-              <Link className="cc-mobile-sheet-link" href="/dashboard/hotel" onClick={() => setMoreOpen(false)}>🏨 Hotel Night Audit</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/reconciliation" onClick={() => setMoreOpen(false)}>🔎 OTA &amp; 3PD Audit</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>📋 Payables &amp; Ledger</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>✅ Consent Ledger</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/cpa" onClick={() => setMoreOpen(false)}>📒 CPA &amp; Lender P&amp;L</Link>
-              <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🧾 Tax Exports</Link>
-              <Link className="cc-mobile-sheet-link" href="/settings/integrations" onClick={() => setMoreOpen(false)}>🔌 POS &amp; Payroll</Link>
-              <Link className="cc-mobile-sheet-link" href="/settings/notifications" onClick={() => setMoreOpen(false)}>📲 6AM Brief</Link>
+              {isAuthenticated ? (
+                <>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/hotel" onClick={() => setMoreOpen(false)}>🏨 Hotel Night Audit</Link>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/reconciliation" onClick={() => setMoreOpen(false)}>🔎 OTA &amp; 3PD Audit</Link>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/bill-pay" onClick={() => setMoreOpen(false)}>📋 Payables &amp; Ledger</Link>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/gpo" onClick={() => setMoreOpen(false)}>✅ Consent Ledger</Link>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/cpa" onClick={() => setMoreOpen(false)}>📒 CPA &amp; Lender P&amp;L</Link>
+                  <Link className="cc-mobile-sheet-link" href="/dashboard/tax-docs" onClick={() => setMoreOpen(false)}>🧾 Tax Exports</Link>
+                  <Link className="cc-mobile-sheet-link" href="/settings/integrations" onClick={() => setMoreOpen(false)}>🔌 POS &amp; Payroll</Link>
+                  <Link className="cc-mobile-sheet-link" href="/settings/notifications" onClick={() => setMoreOpen(false)}>📲 6AM Brief</Link>
+                </>
+              ) : (
+                <>
+                  <Link className="cc-mobile-sheet-link" href="/" onClick={() => setMoreOpen(false)}>⚡ Home</Link>
+                  <Link className="cc-mobile-sheet-link" href="/sandbox" onClick={() => setMoreOpen(false)}>🧪 Sample Sandbox</Link>
+                  <Link className="cc-mobile-sheet-link" href="/pricing" onClick={() => setMoreOpen(false)}>💵 Pricing</Link>
+                  <Link className="cc-mobile-sheet-link" href="/privacy" onClick={() => setMoreOpen(false)}>🔒 Privacy Policy</Link>
+                </>
+              )}
               <Link className="cc-mobile-sheet-link" href="/audit-free" onClick={() => setMoreOpen(false)}>🧾 Free Audit</Link>
               <Link className="cc-mobile-sheet-link" href="/investors" onClick={() => setMoreOpen(false)}>📈 Investors &amp; NDA</Link>
               <Link className="cc-mobile-sheet-link" href="/partners" onClick={() => setMoreOpen(false)}>🤝 CPA Partners</Link>

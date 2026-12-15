@@ -15,7 +15,12 @@ export default function SandboxPage() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-        <h1 style={{ margin: 0, fontSize: "clamp(20px, 3vw, 28px)" }}>Interactive Restaurant Sandbox (CPA-Verified Math)</h1>
+        <div>
+          <span className="cc-badge cc-badge-ok">STATIC SAMPLE FIXTURE · ZERO DB OR OUTBOUND MESSAGES</span>
+          <h1 style={{ margin: "8px 0 0 0", fontSize: "clamp(20px, 3vw, 28px)" }}>
+            Interactive Hospitality Sandbox (Restaurants + Hotels &amp; Motels)
+          </h1>
+        </div>
         <PrintReportButton label="Print Sandbox P&L" />
       </div>
 

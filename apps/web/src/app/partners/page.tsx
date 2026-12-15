@@ -2,27 +2,45 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { PLANS } from "@cashcall/pricing-config";
 
 const PAYROLL_OPTIONS = ["ADP", "Gusto", "QuickBooks Payroll", "Paychex", "Other"] as const;
-const POS_OPTIONS = ["Toast", "Clover", "Square", "Maghil", "Other"] as const;
+const POS_PMS_OPTIONS = [
+  "Toast (Restaurant POS)",
+  "Clover (Restaurant POS)",
+  "Square (Restaurant POS)",
+  "Cloudbeds (Hotel PMS)",
+  "Oracle OPERA (Hotel PMS)",
+  "Mews / Maestro (Hotel PMS)",
+  "Mixed Restaurants + Hotels",
+  "Other"
+] as const;
 
 export default function CpaPartnersPage() {
-  const [clientStores, setClientStores] = useState(15);
+  const [vertical, setVertical] = useState<"RESTAURANT" | "HOTEL">("RESTAURANT");
+  const [clientUnits, setClientUnits] = useState(15);
   const [fullName, setFullName] = useState("");
   const [workEmail, setWorkEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [firmName, setFirmName] = useState("");
-  const [primaryPos, setPrimaryPos] = useState<(typeof POS_OPTIONS)[number]>("Toast");
+  const [primarySystem, setPrimarySystem] = useState<(typeof POS_PMS_OPTIONS)[number]>("Toast (Restaurant POS)");
   const [primaryPayroll, setPrimaryPayroll] = useState<(typeof PAYROLL_OPTIONS)[number]>("ADP");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<{ requestId: string; message: string } | null>(null);
 
-  const cashcallMonthly = clientStores * 119;
-  const r365Monthly = clientStores * 450;
-  const annualClientSavings = (r365Monthly - cashcallMonthly) * 12;
-  const hoursSavedPerMonth = clientStores * 4;
+  const restAnnualUsd = PLANS.CPA_119_ANNUAL.monthlyPriceUsd;
+  const hotelAnnualUsd = PLANS.HOTEL_CPA_149_ANNUAL.monthlyPriceUsd;
+  const unitPriceUsd = vertical === "HOTEL" ? hotelAnnualUsd : restAnnualUsd;
+  const legacyBaselineUsd = vertical === "HOTEL" ? 500 : 450;
+  const unitNoun = vertical === "HOTEL" ? "properties" : "locations";
+  const unitSingular = vertical === "HOTEL" ? "property" : "location";
+
+  const cashcallMonthly = clientUnits * unitPriceUsd;
+  const legacyMonthly = clientUnits * legacyBaselineUsd;
+  const annualClientSavings = (legacyMonthly - cashcallMonthly) * 12;
+  const hoursSavedPerMonth = clientUnits * 4;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,9 +54,9 @@ export default function CpaPartnersPage() {
           fullName,
           workEmail,
           phone,
-          restaurantName: `[CPA PARTNER] ${firmName}`,
-          locationCount: clientStores,
-          currentPos: primaryPos,
+          restaurantName: `[CPA PARTNER · ${vertical}] ${firmName}`,
+          locationCount: clientUnits,
+          currentPos: primarySystem,
           currentPayroll: primaryPayroll
         })
       });
@@ -69,24 +87,25 @@ export default function CpaPartnersPage() {
       {/* Hero */}
       <div className="cc-card" style={{ borderColor: "#10b981", background: "linear-gradient(135deg, #06281e 0%, #0f172a 70%)" }}>
         <span className="cc-badge cc-badge-ok">HOSPITALITY CPA &amp; FRACTIONAL CFO PARTNER PROGRAM</span>
-        <h1 style={{ margin: "12px 0 10px 0", fontSize: 32, lineHeight: 1.15 }}>
-          Close Every Restaurant Client&apos;s Books 5× Faster — at $119/Store/Mo Wholesale.
+        <h1 style={{ margin: "12px 0 10px 0", fontSize: 30, lineHeight: 1.18 }}>
+          Close Every Restaurant &amp; Hotel Client&apos;s Books Faster — From ${restAnnualUsd}/Loc
+          (Restaurants) &amp; ${hotelAnnualUsd}/Property (Hotels).
         </h1>
-        <p style={{ color: "#cbd5e1", fontSize: 15.5, lineHeight: 1.65, maxWidth: 760, marginTop: 0 }}>
-          Stop burning staff hours keying Sysco, US Foods, and Restaurant Depot invoices—and stop
-          losing clients to $450–$600/mo legacy ERPs. CashCall gives your firm a{" "}
-          <strong>multi-client tenant switcher</strong>, deterministic{" "}
-          <strong>±$0.02 math-verified OCR</strong>, balanced{" "}
-          <strong>2-way QuickBooks Online &amp; Xero sync</strong>, and a{" "}
-          <strong>6:00 AM daily profit &amp; Gross Margin % brief</strong> your restaurant owners
-          love.
+        <p style={{ color: "#cbd5e1", fontSize: 15.5, lineHeight: 1.65, maxWidth: 780, marginTop: 0 }}>
+          Stop burning staff hours keying Sysco, US Foods, HD Supply, and hotel utility bills—and
+          stop losing hospitality clients to $450–$600/mo legacy ERPs. CashCall gives your firm a{" "}
+          <strong>multi-client tenant switcher</strong>, strictly read-only{" "}
+          <strong>CPA &amp; Lender Portal seats</strong>, deterministic{" "}
+          <strong>±$0.02 math-verified OCR</strong>,{" "}
+          <strong>OpEx vs. CapEx/PIP lender P&amp;Ls with SHA-256 period-close hashes</strong>, and{" "}
+          <strong>Sales &amp; Occupancy Tax CSV exports</strong>.
         </p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
           <a href="#apply-partner" className="cc-btn-primary" style={{ padding: "11px 18px" }}>
-            Apply for $119 Wholesale Pilot (30 Days Free) →
+            Apply for Wholesale CPA Pilot (30 Days Free) →
           </a>
           <Link href="/sandbox" className="cc-btn-print" style={{ padding: "11px 18px" }}>
-            Inspect Live Multi-Store Sandbox
+            Inspect Static Sample Sandbox
           </Link>
         </div>
       </div>
@@ -95,47 +114,74 @@ export default function CpaPartnersPage() {
       <div className="cc-grid" style={{ marginTop: 16 }}>
         <div className="cc-card">
           <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>ZERO HALLUCINATION</div>
-          <h3 style={{ margin: "6px 0" }}>±$0.02 Math-Verified QBO/Xero Sync</h3>
+          <h3 style={{ margin: "6px 0" }}>±$0.02 Math-Verified OCR + Accruals</h3>
           <p style={{ margin: 0, fontSize: 13, color: "#94a3b8", lineHeight: 1.55 }}>
-            No invoice ever auto-posts unless line items + tax + surcharges match the footer to
-            within two cents. Fuel and drop fees auto-isolate out of Food CoGS.
+            No invoice touches a P&amp;L unless line extensions + tax + surcharges match the footer
+            to within two cents. Freight isolates out of CoGS, and monthly hotel utility bills accrue
+            across service days.
           </p>
         </div>
         <div className="cc-card">
-          <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>MULTI-CLIENT CONSOLE</div>
-          <h3 style={{ margin: "6px 0" }}>Strict Per-Client Database Isolation</h3>
+          <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>MULTI-CLIENT ISOLATION</div>
+          <h3 style={{ margin: "6px 0" }}>55/55 FORCE RLS + Read-Only Roles</h3>
           <p style={{ margin: 0, fontSize: 13, color: "#94a3b8", lineHeight: 1.55 }}>
-            Switch across 5 or 150 client locations under one CPA login while every client&apos;s
-            books live in their own isolated database schema and private encryption key.
+            Switch across restaurant and 20–150 key hotel clients while every client lives in an
+            isolated database schema with per-org AWS KMS keys and strictly read-only{" "}
+            <code>CPA_READONLY</code> / <code>LENDER_VIEWER</code> seats.
           </p>
         </div>
         <div className="cc-card">
-          <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>CLEAN MONTH-END CLOSE</div>
-          <h3 style={{ margin: "6px 0" }}>Unbilled AP Accruals &amp; Period Locks</h3>
+          <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>LENDER-READY MONTH-END</div>
+          <h3 style={{ margin: "6px 0" }}>OpEx vs. CapEx/PIP + SHA-256 Close</h3>
           <p style={{ margin: 0, fontSize: 13, color: "#94a3b8", lineHeight: 1.55 }}>
-            Lock closed accounting periods with cryptographic ledger checksums, collect W-9s and
-            1099-NEC docs in one vault, and eliminate 30-day P&amp;L lag.
+            Export monthly lender-ready P&amp;Ls separating routine OpEx from franchise CapEx/PIP,
+            lock periods with SHA-256 control hashes, and download Sales &amp; Occupancy Tax CSVs.
           </p>
         </div>
         <div className="cc-card">
           <div style={{ fontSize: 11.5, color: "#34d399", fontWeight: 700 }}>WHOLESALE ECONOMICS</div>
-          <h3 style={{ margin: "6px 0" }}>$119/Loc Annual · $0 Onboarding</h3>
+          <h3 style={{ margin: "6px 0" }}>
+            ${restAnnualUsd} Rest. / ${hotelAnnualUsd} Hotel · $0 Setup
+          </h3>
           <p style={{ margin: 0, fontSize: 13, color: "#94a3b8", lineHeight: 1.55 }}>
-            Includes all Pro features (POS, Payroll, Key-Item Inventory, 1-tap vendor disputes, GPO
-            CashBack). Bill clients directly or bundle into your monthly advisory retainer.
+            Includes all Pro features (POS &amp; PMS Night Audit, OTA &amp; 3PD reconciliation,
+            housekeeping/kitchen labor, QBO/Xero exports). Bill Pay &amp; GPO rebates are Roadmap
+            modules with accounting &amp; consent hooks live today.
           </p>
         </div>
       </div>
 
       {/* Interactive CPA Wholesale Savings Calculator */}
       <section className="cc-card">
-        <h2 style={{ marginTop: 0 }}>CPA Firm Portfolio Savings Calculator</h2>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Illustrative CPA Portfolio Savings Estimator</h2>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button
+              type="button"
+              className={vertical === "RESTAURANT" ? "cc-btn-primary" : "cc-btn-print"}
+              style={{ fontSize: 12, padding: "6px 12px" }}
+              onClick={() => setVertical("RESTAURANT")}
+            >
+              Restaurants (${restAnnualUsd}/loc)
+            </button>
+            <button
+              type="button"
+              className={vertical === "HOTEL" ? "cc-btn-primary" : "cc-btn-print"}
+              style={{ fontSize: 12, padding: "6px 12px" }}
+              onClick={() => setVertical("HOTEL")}
+            >
+              Hotels &amp; Motels (${hotelAnnualUsd}/prop)
+            </button>
+          </div>
+        </div>
         <div style={{ marginBottom: 14 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, marginBottom: 6 }}>
             <label htmlFor="cpa-stores" style={{ color: "#cbd5e1" }}>
-              Total Restaurant Client Locations Managed by Your Firm
+              Total Client {vertical === "HOTEL" ? "Hotel / Motel Properties" : "Restaurant Locations"} Managed by Your Firm
             </label>
-            <strong style={{ color: "#34d399" }}>{clientStores} locations</strong>
+            <strong style={{ color: "#34d399" }}>
+              {clientUnits} {unitNoun}
+            </strong>
           </div>
           <input
             id="cpa-stores"
@@ -143,27 +189,35 @@ export default function CpaPartnersPage() {
             min={5}
             max={100}
             step={1}
-            value={clientStores}
-            onChange={(e) => setClientStores(Number(e.target.value))}
+            value={clientUnits}
+            onChange={(e) => setClientUnits(Number(e.target.value))}
             style={{ width: "100%" }}
           />
         </div>
 
         <div className="cc-grid" style={{ marginBottom: 0 }}>
           <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 10, padding: 14 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>CashCall CPA Wholesale ($119/loc)</div>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+              CashCall CPA Wholesale (${unitPriceUsd}/{unitSingular})
+            </div>
             <strong style={{ fontSize: 24, color: "#34d399" }}>${cashcallMonthly.toLocaleString()}/mo</strong>
             <div style={{ fontSize: 12, color: "#94a3b8" }}>All Pro features + $0 onboarding</div>
           </div>
           <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 10, padding: 14 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Annual Client Software Savings vs. R365</div>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+              Annual Software Savings vs. Legacy {vertical === "HOTEL" ? "Hotel ERP" : "R365"}
+            </div>
             <strong style={{ fontSize: 24, color: "#6ee7b7" }}>${annualClientSavings.toLocaleString()}/yr</strong>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>vs. $450/store/mo legacy ERP baseline</div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>
+              vs. ${legacyBaselineUsd}/{unitSingular}/mo legacy ERP baseline
+            </div>
           </div>
           <div style={{ background: "#0f172a", border: "1px solid #1e293b", borderRadius: 10, padding: 14 }}>
-            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Bookkeeping Hours Reclaimed</div>
+            <div style={{ fontSize: 11.5, color: "#94a3b8" }}>Est. Bookkeeping Hours Reclaimed</div>
             <strong style={{ fontSize: 24, color: "#f8fafc" }}>{hoursSavedPerMonth} hrs/mo</strong>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>Automated OCR, GL coding &amp; POS/payroll tie-out</div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>
+              Illustrative 4 hrs/{unitSingular} saved on OCR, tie-outs &amp; period close
+            </div>
           </div>
         </div>
       </section>
@@ -172,7 +226,7 @@ export default function CpaPartnersPage() {
       <section id="apply-partner" className="cc-card" style={{ borderColor: "#334155" }}>
         <h2 style={{ marginTop: 0 }}>Apply for CPA Partner Wholesale Access (30-Day Free Pilot)</h2>
         <p style={{ color: "#94a3b8", fontSize: 13.5, marginTop: 0 }}>
-          Start with 1–5 pilot client stores free for 30 days via Stripe ($0.00 due today · cancel
+          Start with 1–5 pilot client {unitNoun} free for 30 days via Stripe ($0.00 due today · cancel
           anytime in 1 click). White-glove onboarding with our founding team included.
         </p>
 
@@ -225,10 +279,10 @@ export default function CpaPartnersPage() {
             <div className="cc-grid" style={{ marginBottom: 16 }}>
               <div>
                 <label htmlFor="cpa-pos" style={{ display: "block", fontSize: 12.5, color: "#cbd5e1", marginBottom: 4 }}>
-                  Most Common Client POS *
+                  Most Common Client POS / Hotel PMS *
                 </label>
-                <select id="cpa-pos" className="cc-select" value={primaryPos} onChange={(e) => setPrimaryPos(e.target.value as (typeof POS_OPTIONS)[number])}>
-                  {POS_OPTIONS.map((p) => (
+                <select id="cpa-pos" className="cc-select" value={primarySystem} onChange={(e) => setPrimarySystem(e.target.value as (typeof POS_PMS_OPTIONS)[number])}>
+                  {POS_PMS_OPTIONS.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
@@ -246,7 +300,9 @@ export default function CpaPartnersPage() {
             </div>
 
             <button type="submit" className="cc-btn-primary" disabled={submitting} style={{ width: "100%", padding: "12px 16px" }}>
-              {submitting ? "Submitting CPA Partner Application..." : `Request Wholesale CPA Pilot (${clientStores} Locations · $119/loc) →`}
+              {submitting
+                ? "Submitting CPA Partner Application..."
+                : `Request Wholesale CPA Pilot (${clientUnits} ${unitNoun} · $${unitPriceUsd}/${unitSingular}) →`}
             </button>
           </form>
         )}

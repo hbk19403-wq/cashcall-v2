@@ -25,12 +25,13 @@ export default function PrivacyPage() {
       <section className="cc-card">
         <h2 style={{ marginTop: 0 }}>1. Data Isolation &amp; Security Architecture</h2>
         <p style={{ color: "#cbd5e1", lineHeight: 1.65 }}>
-          CashCall isolates each subscribing restaurant group&apos;s POS, payroll, accounting, and
-          invoice records inside a dedicated database silo and private SSE-KMS encrypted vault. All
-          network communication uses HTTPS/TLS encryption in transit, and mobile session credentials
-          are stored strictly inside hardware-backed Android Keystore / iOS Keychain storage.
-          Regional commodity benchmarks are aggregated strictly under k-anonymity (minimum k ≥ 5
-          distinct organizations per region).
+          CashCall isolates each subscribing hospitality organization&apos;s (restaurant or
+          hotel/motel) POS, PMS night-audit, payroll, accounting, and invoice records inside a
+          dedicated database silo with 100% <code>FORCE ROW LEVEL SECURITY</code> and a private
+          AWS KMS encrypted vault. All network communication uses HTTPS/TLS encryption in transit,
+          and mobile session credentials are stored strictly inside hardware-backed Android Keystore
+          / iOS Keychain storage. CashCall does not share tenant data with third parties; any future
+          opt-in regional benchmark or GPO program is governed by an append-only consent ledger.
         </p>
       </section>
 
@@ -49,14 +50,15 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Biometrics (On-Device Only):</strong> Fingerprint or Face Unlock prompts are
-            handled exclusively by the Android / iOS operating system to authorize B2B Bill Pay
-            actions or unlock your Document Vault. CashCall never accesses, transmits, or stores
-            biometric templates.
+            handled exclusively by the Android / iOS operating system to protect your mobile
+            session, unlock locally cached encrypted documents, and authorize future FinTech
+            workflows. CashCall never accesses, transmits, or stores biometric templates.
           </li>
           <li>
-            <strong>Financial &amp; Operational Records:</strong> POS sales summaries, labor shift
-            metrics, broadliner invoices, and AP payment instructions explicitly connected or
-            submitted by your organization.
+            <strong>Financial &amp; Operational Records:</strong> POS sales summaries, hotel PMS
+            night-audit exports, OTA/3PD payout statements, labor shift metrics, vendor &amp;
+            utility invoices, and accounting records explicitly connected or submitted by your
+            organization.
           </li>
           <li>
             <strong>Zero Data Selling &amp; Zero Ad SDKs:</strong> CashCall does not sell personal

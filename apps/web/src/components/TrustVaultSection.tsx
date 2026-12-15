@@ -7,32 +7,32 @@ const PROMISES = [
   {
     badge: "PRIVATE VAULT",
     title: "Locked to Your Key — No Peeking, No Selling",
-    body: "Every invoice, supplier price, and daily profit number is locked inside your restaurant's own encrypted vault with a dedicated digital key created only for your business. Our support team cannot view your books unless you explicitly turn on a temporary 2-hour support pass—and every action is permanently logged."
+    body: "Every invoice, night-audit export, supplier price, and daily margin number is encrypted inside your hospitality organization's own silo with a dedicated AWS KMS key. Our support team cannot view your books unless you explicitly grant a temporary 2-hour read-only support pass—permanently logged."
   },
   {
-    badge: "100% ISOLATED",
-    title: "Strict Store-by-Store Walls",
-    body: "Your restaurant's data lives in its own separate digital safe—never mixed with other restaurants and never sold or shared with Sysco, US Foods, food brokers, or local competitors. Inside your team, you decide who sees what so managers and chefs never see owner salaries or total bank profit unless you allow it."
+    badge: "100% FORCE RLS",
+    title: "Strict Property & Location Walls (55/55 Tables)",
+    body: "Your restaurant or hotel group lives in its own isolated PostgreSQL schema—never mixed with other operators and never sold to distributors, OTAs, or competitors. Inside your team, GMs, chefs, and read-only CPAs/lenders only see the exact metrics their role allows."
   },
   {
     badge: "READ-ONLY CONNECTIONS",
-    title: "Bank-Level Login & Safe POS Sync",
-    body: "Connecting Toast, Square, Clover, ADP, or Gusto never lets CashCall change your POS settings, edit payroll, or move money—we only read your daily sales and labor totals to send your 6:00 AM profit brief. Every owner login uses two-step phone verification, just like your business bank."
+    title: "Bank-Level Login & Safe POS / PMS Sync",
+    body: "Connecting Toast, Square, Clover, ADP, or Gusto—or importing Cloudbeds/OPERA night audits—never lets CashCall change your POS/PMS settings or move funds. Every login uses TOTP two-step verification, and mobile apps lock sessions inside Android Keystore / iOS Keychain."
   }
 ] as const;
 
 const OWNER_FAQS = [
   {
-    q: "Does CashCall sell my supplier prices or sales data to food distributors?",
-    a: "Never—not now, not ever. Your vendor invoices, food costs, and profit margins belong 100% to you. CashCall makes money from your simple monthly subscription, never by selling your purchasing data to broadliners, brokers, or competitors. If you opt into regional benchmarks, we only show anonymous market averages once at least 5 independent restaurants buy the same item."
+    q: "Does CashCall sell my supplier prices, room rates, or sales data to third parties?",
+    a: "Never—not now, not ever. Your vendor invoices, food/utility costs, and hotel RevPAR margins belong 100% to you. CashCall does not share tenant data with third parties; any future cross-tenant regional benchmark or GPO program is strictly opt-in and governed by an append-only consent ledger."
   },
   {
-    q: "What happens if I manage 1 restaurant vs. 20+ locations?",
-    a: "CashCall scales automatically under one login. Whether you run one kitchen or 25+ locations across multiple states, each store stays neatly separated for its own GM and chef while you get one clean morning roll-up of daily profit, gross margin, and food cost across your group—billed simply per active location."
+    q: "What happens if I manage 1 unit vs. 20+ restaurants and hotels?",
+    a: "CashCall scales cleanly under one login. Whether you run one kitchen, an independent 40-key motel, or a 25+ unit hospitality portfolio across states, each location stays neatly scoped for its GM, chef, or CPA while you get a 6:00 AM roll-up in each property's local timezone."
   },
   {
     q: "Can I export or delete all my invoices and data anytime I want?",
-    a: "Yes, with zero lock-in and zero penalty. You can export your original vendor invoices and financial reports anytime and cancel in 1 click. If you ever close your account, we permanently destroy your vault's private encryption key so your records can never be opened again."
+    a: "Yes, with zero lock-in and zero penalty. You can export your original invoices, lender-ready P&Ls, and Sales & Occupancy Tax CSVs anytime and cancel in 1 click. If you close your account, we revoke sessions and cryptographically shred your tenant encryption key."
   }
 ] as const;
 
@@ -44,11 +44,10 @@ export function TrustVaultSection() {
       <div className="cc-v3-wrap">
         <div className="cc-v3-sec-head">
           <span className="cc-v3-pill-sm">YOUR NUMBERS STAY YOURS · ZERO JARGON PRIVACY</span>
-          <h2>Your Restaurant&apos;s Numbers Are Locked in a Private Vault Built Just for You.</h2>
+          <h2>Your Restaurant &amp; Hotel Numbers Stay Locked in Your Own Isolated Vault.</h2>
           <p>
-            No shared spreadsheets, no leaked supplier prices, and zero data ever sold to
-            distributors or competitors. You stay in complete control of every invoice and profit
-            dollar—from day one.
+            No shared spreadsheets, no leaked supplier prices or ADR data, and zero data ever sold
+            to distributors, OTAs, or competitors. You stay in complete control from day one.
           </p>
         </div>
 
@@ -102,7 +101,7 @@ export function TrustVaultSection() {
           }}
         >
           <h3 style={{ margin: "0 0 14px 0", fontSize: 19, fontWeight: 800, color: "#0f172a" }}>
-            Straight Answers for Skeptical Restaurant Owners
+            Straight Answers for Hospitality Owners &amp; Hoteliers
           </h3>
           <div className="cc-v3-faq-list" style={{ marginBottom: 18 }}>
             {OWNER_FAQS.map((faq, idx) => {
@@ -138,7 +137,7 @@ export function TrustVaultSection() {
             }}
           >
             <span style={{ fontSize: 14, color: "#cbd5e1" }}>
-              Want to verify everything before connecting your store?
+              Want to verify everything before connecting your restaurant or hotel?
             </span>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <Link href="/sandbox" className="cc-v3-btn-primary cc-v3-btn-sm">

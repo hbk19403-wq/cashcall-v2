@@ -83,11 +83,11 @@ export async function GET(): Promise<NextResponse> {
       paybackMonths: 2.4
     },
     securityProof: {
-      tenantTablesPerSilo: 40,
-      controlPlaneTables: 15,
-      forceRlsTables: 17,
-      automatedTestSuites: 21,
-      automatedTests: 76,
+      tenantTablesPerSilo: 55,
+      controlPlaneTables: 20,
+      forceRlsTables: 55,
+      automatedTestSuites: 44,
+      automatedTests: 170,
       mathGateToleranceUsd: 0.02
     }
   });

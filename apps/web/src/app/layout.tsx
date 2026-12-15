@@ -64,14 +64,16 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // Reading x-nonce forces per-request SSR nonce stamping on all Next.js hydration scripts (AUD-007)
+  // Reading x-nonce forces per-request SSR nonce stamping on all Next.js hydration scripts (AUD-007).
+  // x-cc-user-id is stripped on ingress by middleware and stamped ONLY after verifying the signed session.
   const hdrs = await headers();
   const nonce = hdrs.get("x-nonce") ?? undefined;
+  const isAuthenticated = Boolean(hdrs.get("x-cc-user-id"));
 
   return (
     <html lang="en" data-csp-nonce={nonce ? "active" : "none"}>
       <body>
-        <AppShell>{children}</AppShell>
+        <AppShell isAuthenticated={isAuthenticated}>{children}</AppShell>
       </body>
     </html>
   );
