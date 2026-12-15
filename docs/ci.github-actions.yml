@@ -49,6 +49,10 @@ jobs:
         run: npx vitest run tests/phase6
       - name: Phase 7 — CPA Read-Only Portal, Lender P&L (OpEx vs PIP), Period Close Hash & Tax Exports
         run: npx vitest run tests/phase7
+      - name: Phase 8 — Mobile API 26–35, Verified Deep Links, >=600dp Tablet & Offline Queue
+        run: npx vitest run tests/phase8
+      - name: Mobile Strict TypeScript Check
+        run: npm --prefix apps/mobile run typecheck
       - name: Next.js Production Build
         run: npm run build:web
 
