@@ -79,5 +79,5 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  return NextResponse.json({ ok: true, ...outcome });
+  return NextResponse.json(outcome);
 }

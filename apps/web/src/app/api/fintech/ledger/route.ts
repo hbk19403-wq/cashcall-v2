@@ -100,5 +100,5 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: res.code, message: res.reason }, { status: res.status });
   }
 
-  return NextResponse.json({ ok: true, ...res }, { status: 201 });
+  return NextResponse.json(res, { status: 201 });
 }
