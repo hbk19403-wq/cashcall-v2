@@ -8,8 +8,10 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
+    "prebuild:android": "expo prebuild --platform android --clean",
     "export:android": "expo export --platform android",
     "build:android-apk": "eas build --profile preview --platform android",
+    "build:android-aab": "eas build --profile production --platform android",
     "build:preview": "eas build --profile preview --platform all",
     "build:prod": "eas build --profile production --platform all"
   },

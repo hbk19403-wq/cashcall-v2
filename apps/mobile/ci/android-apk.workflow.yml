@@ -1,10 +1,18 @@
-name: Android Preview APK
+name: Android Release AAB & Preview APK
 
 on:
   workflow_dispatch:
     inputs:
+      build_format:
+        description: "Artifact format (aab = Google Play App Bundle, apk = sideload preview)"
+        required: true
+        default: "aab"
+        type: choice
+        options:
+          - aab
+          - apk
       build_variant:
-        description: "Gradle build variant (debug = instant unsigned sideload APK, release = optimized)"
+        description: "Gradle build variant (release = Play Store / optimized, debug = instant unsigned sideload)"
         required: true
         default: "release"
         type: choice
@@ -13,9 +21,9 @@ on:
           - debug
 
 jobs:
-  build-android-apk:
+  build-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: apps/mobile
@@ -45,28 +53,57 @@ jobs:
       - name: Typecheck mobile workspace
         run: npx tsc --noEmit
 
-      - name: Prebuild Android native project
+      - name: Prebuild Android native project (API 26-35, CameraX + ML Kit)
         env:
           EXPO_PUBLIC_API_BASE_URL: https://cashcall.io
           EXPO_USE_SQLCIPHER: "true"
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build Android APK
+      - name: Decode optional Play Upload Keystore (when secrets configured)
+        if: ${{ inputs.build_variant == 'release' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: apps/mobile/android/app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > cashcall-upload.keystore
+
+      - name: Build Android AAB or APK
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_BASE_URL: https://cashcall.io
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          if [ "${{ inputs.build_variant }}" = "debug" ]; then
-            ./gradlew assembleDebug --no-daemon
+          if [ "${{ inputs.build_format }}" = "aab" ]; then
+            if [ "${{ inputs.build_variant }}" = "debug" ]; then
+              ./gradlew bundleDebug --no-daemon
+            else
+              ./gradlew bundleRelease --no-daemon
+            fi
           else
-            ./gradlew assembleRelease --no-daemon
+            if [ "${{ inputs.build_variant }}" = "debug" ]; then
+              ./gradlew assembleDebug --no-daemon
+            else
+              ./gradlew assembleRelease --no-daemon
+            fi
           fi
 
-      - name: Upload APK artifact
+      - name: Upload Android AAB artifact
+        if: ${{ inputs.build_format == 'aab' }}
         uses: actions/upload-artifact@v4
         with:
-          name: cashcall-android-${{ inputs.build_variant }}-apk
+          name: cashcall-v2-android-${{ inputs.build_variant }}-aab
+          path: apps/mobile/android/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Android APK artifact
+        if: ${{ inputs.build_format == 'apk' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cashcall-v2-android-${{ inputs.build_variant }}-apk
           path: apps/mobile/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30
