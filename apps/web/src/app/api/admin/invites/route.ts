@@ -10,7 +10,17 @@ export const runtime = "nodejs";
 const CreateInvitesSchema = z.object({
   emails: z.array(z.string().email().max(254)).min(1).max(50),
   intendedRole: z
-    .enum(["OWNER", "CPA_ADVISOR", "MULTI_UNIT_DIRECTOR", "GM", "CHEF", "AP_CLERK", "VIEWER"])
+    .enum([
+      "OWNER",
+      "CPA_ADVISOR",
+      "CPA_READONLY",
+      "LENDER_VIEWER",
+      "MULTI_UNIT_DIRECTOR",
+      "GM",
+      "CHEF",
+      "AP_CLERK",
+      "VIEWER"
+    ])
     .default("OWNER"),
   tenantId: z.string().min(3).max(80).nullable().optional(),
   expiresHours: z.number().int().min(1).max(720).default(72)

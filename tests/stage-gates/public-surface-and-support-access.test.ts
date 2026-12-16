@@ -23,7 +23,7 @@ vi.mock("@neondatabase/serverless", () => ({
 }));
 
 import { NextRequest } from "next/server";
-import { SESSION_COOKIE, signSession } from "../../apps/web/src/lib/auth-core";
+import { SESSION_COOKIE, resolveRedeemedRole, signSession } from "../../apps/web/src/lib/auth-core";
 import { POST as supportPost, DELETE as supportDelete } from "../../apps/web/src/app/api/security/support-access/route";
 
 const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -173,5 +173,31 @@ describe("Public Secondary Pages & AppShell v2.0 Alignment", () => {
     expect(demo).toContain("HOTEL_SCENARIOS");
     expect(demo).toContain("RevPAR");
     expect(demo).toContain("CPOR");
+  });
+
+  it("preserves CPA_READONLY and LENDER_VIEWER roles on invite redemption and never escalates unknown roles to OWNER", () => {
+    expect(resolveRedeemedRole("OWNER")).toBe("OWNER");
+    expect(resolveRedeemedRole("CPA_READONLY")).toBe("CPA_READONLY");
+    expect(resolveRedeemedRole("LENDER_VIEWER")).toBe("LENDER_VIEWER");
+    expect(resolveRedeemedRole("GM")).toBe("GM");
+    expect(resolveRedeemedRole("UNKNOWN_EVIL_ROLE")).toBe("VIEWER");
+    expect(resolveRedeemedRole(null)).toBe("VIEWER");
+
+    const adminInvites = read("apps/web/src/app/api/admin/invites/route.ts");
+    expect(adminInvites).toContain('"CPA_READONLY"');
+    expect(adminInvites).toContain('"LENDER_VIEWER"');
+
+    const invitePage = read("apps/web/src/app/invite/[token]/page.tsx");
+    expect(invitePage).toContain('from "@cashcall/pricing-config"');
+    expect(invitePage).toContain("HOTEL_PLANS");
+    expect(invitePage).toContain("totalRooms");
+
+    const redeemRoute = read("apps/web/src/app/api/invites/redeem/route.ts");
+    expect(redeemRoute).toContain("resolveRedeemedRole");
+    expect(redeemRoute).toContain("if (!inv.tenant_id && isStripeConfigured())");
+
+    const sql0010 = read("packages/control-db/sql/0010_trial_requests_hotel_pms.sql");
+    expect(sql0010).toContain("'Cloudbeds'");
+    expect(sql0010).toContain("'Oracle OPERA'");
   });
 });

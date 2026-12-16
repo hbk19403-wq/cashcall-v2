@@ -3,7 +3,15 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 
-const POS_OPTIONS = ["Toast", "Clover", "Square", "Maghil", "Other"] as const;
+const POS_OPTIONS = [
+  "Toast",
+  "Clover",
+  "Square",
+  "Cloudbeds (Hotel PMS)",
+  "Oracle OPERA (Hotel PMS)",
+  "Mews / Maestro (Hotel PMS)",
+  "Other"
+] as const;
 const PAYROLL_OPTIONS = ["ADP", "Gusto", "QuickBooks Payroll", "Paychex", "Other"] as const;
 
 export default function RequestTrialPage() {
@@ -83,11 +91,11 @@ export default function RequestTrialPage() {
       <span className="cc-badge cc-badge-ok">INVITE-ONLY PRODUCTION ACCESS · 30-DAY FULL TRIAL</span>
       <h1 style={{ margin: "10px 0 8px 0" }}>Request 30-Day Full Trial Access</h1>
       <p style={{ color: "#94a3b8", marginTop: 0, lineHeight: 1.6 }}>
-        Every CashCall subscriber runs inside a dedicated isolated database silo with a per-tenant
-        AWS KMS encryption key. Submit your restaurant details below—once approved, we&apos;ll email
-        your private 72-hour invite link unlocking <strong>100% of Pro features for 30 days</strong>{" "}
-        via Stripe (<strong>$0.00 due today</strong> · card collected at activation ·{" "}
-        <strong>cancel anytime in 1 click</strong>).
+        Every CashCall subscriber (Restaurants or Hotels &amp; Motels, 20–150 keys) runs inside a
+        dedicated isolated database silo with 55/55 <code>FORCE RLS</code> tables and a per-tenant
+        AWS KMS key. Submit your details below—once approved, we&apos;ll email your private 72-hour
+        invite link unlocking <strong>100% of Pro features for 30 days</strong> via Stripe (
+        <strong>$0.00 due today</strong> · cancel anytime in 1 click).
       </p>
 
       {confirmed ? (
@@ -159,7 +167,7 @@ export default function RequestTrialPage() {
             </div>
             <div>
               <label htmlFor="req-rest" style={{ display: "block", fontSize: 13, marginBottom: 4, color: "#cbd5e1" }}>
-                Restaurant / Group Name *
+                Restaurant, Hotel/Motel or Group Name *
               </label>
               <input
                 id="req-rest"
@@ -167,7 +175,7 @@ export default function RequestTrialPage() {
                 required
                 value={restaurantName}
                 onChange={(e) => setRestaurantName(e.target.value)}
-                placeholder="Peachtree Kitchen Group"
+                placeholder="Peachtree Kitchen Group or Oakridge Inn (80 Keys)"
               />
             </div>
           </div>
@@ -175,7 +183,7 @@ export default function RequestTrialPage() {
           <div className="cc-grid" style={{ marginBottom: 16 }}>
             <div>
               <label htmlFor="req-locs" style={{ display: "block", fontSize: 13, marginBottom: 4, color: "#cbd5e1" }}>
-                Number of Locations *
+                Number of Locations / Properties *
               </label>
               <input
                 id="req-locs"
@@ -190,7 +198,7 @@ export default function RequestTrialPage() {
             </div>
             <div>
               <label htmlFor="req-pos" style={{ display: "block", fontSize: 13, marginBottom: 4, color: "#cbd5e1" }}>
-                Current POS *
+                Current POS / Hotel PMS *
               </label>
               <select
                 id="req-pos"

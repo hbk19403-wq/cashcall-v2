@@ -176,8 +176,8 @@ function locateTenantSqlFiles(): string[] {
 }
 
 /**
- * Provisions a complete 40-table isolated Neon schema + 17 FORCE RLS policies + starter locations
- * for a newly activated restaurant group. Safe & idempotent on retry.
+ * Provisions a complete 55-table isolated Neon schema + 100% FORCE RLS policies + starter locations
+ * for a newly activated restaurant or hotel/motel organization. Safe & idempotent on retry.
  */
 export async function provisionTenantSiloSchema(params: {
   readonly sql: Sql;
@@ -185,6 +185,8 @@ export async function provisionTenantSiloSchema(params: {
   readonly restaurantName: string;
   readonly locationCount: number;
   readonly timezone: string;
+  readonly vertical?: "RESTAURANT" | "HOTEL";
+  readonly totalRooms?: number | null;
 }): Promise<{ readonly schemaName: string; readonly seededLocations: number }> {
   const schemaName = resolveTenantSchemaName(params.tenantId);
   const { sql } = params;
@@ -225,29 +227,44 @@ export async function provisionTenantSiloSchema(params: {
     .query(`ALTER FUNCTION "${schemaName}".enforce_append_only_record() SET search_path = "${schemaName}", public`)
     .catch(() => null);
 
-  // Seed starter locations (capped at 25 initial rows to keep signup fast; org can add up to 500)
+  // Seed starter locations / properties (capped at 25 initial rows to keep signup fast; org can add up to 500)
+  const vertical = params.vertical === "HOTEL" ? "HOTEL" : "RESTAURANT";
+  const hotelRooms =
+    vertical === "HOTEL" ? Math.max(1, Math.min(2000, Math.round(params.totalRooms ?? 60))) : null;
   const initialCount = Math.max(1, Math.min(25, Math.round(params.locationCount || 1)));
-  const prefix = params.restaurantName
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "")
-    .slice(0, 6) || "STORE";
+  const prefix =
+    params.restaurantName
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "")
+      .slice(0, 6) || (vertical === "HOTEL" ? "HOTEL" : "STORE");
 
   for (let i = 1; i <= initialCount; i++) {
     const locId = `loc_${params.tenantId.replace(/[^a-z0-9]/gi, "").slice(0, 12)}_${i}`;
     const code = `${prefix}-${String(i).padStart(2, "0")}`;
+    const unitNoun = vertical === "HOTEL" ? "Property" : "Location";
     const name =
       initialCount === 1
         ? params.restaurantName
-        : `${params.restaurantName} — Location ${i}`;
+        : `${params.restaurantName} — ${unitNoun} ${i}`;
     await sql.transaction([
       sql.query(`SET LOCAL app.role = 'SYSTEM_WORKER'`),
       sql.query(
         `INSERT INTO "${schemaName}".locations (
            id, code, name, legal_entity_name, timezone, state_code,
-           sales_tax_bps, payroll_burden_bps, prime_cost_target_bps, food_cost_mode
-         ) VALUES ($1, $2, $3, $4, $5, 'US', 700, 1250, 5800, 'FLASH_7D_SMOOTHED')
+           sales_tax_bps, payroll_burden_bps, prime_cost_target_bps, food_cost_mode,
+           vertical, total_rooms
+         ) VALUES ($1, $2, $3, $4, $5, 'US', $6, 1250, 5800, 'FLASH_7D_SMOOTHED', $7, $8)
          ON CONFLICT (id) DO NOTHING`,
-        [locId, code, name, params.restaurantName, params.timezone || "America/New_York"]
+        [
+          locId,
+          code,
+          name,
+          params.restaurantName,
+          params.timezone || "America/New_York",
+          vertical === "HOTEL" ? 1200 : 700,
+          vertical,
+          hotelRooms
+        ]
       )
     ]);
   }

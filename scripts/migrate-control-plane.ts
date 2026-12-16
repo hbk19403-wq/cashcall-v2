@@ -204,6 +204,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0009_readonly_cpa_lender_roles.sql"
   );
+  const trialHotelPmsSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0010_trial_requests_hotel_pms.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -297,6 +301,12 @@ async function main(): Promise<void> {
   if (fs.existsSync(readonlyRolesSqlPath)) {
     const rrStatements = splitPostgresStatements(fs.readFileSync(readonlyRolesSqlPath, "utf8"));
     for (const stmt of rrStatements) {
+      await sql.query(stmt);
+    }
+  }
+  if (fs.existsSync(trialHotelPmsSqlPath)) {
+    const thStatements = splitPostgresStatements(fs.readFileSync(trialHotelPmsSqlPath, "utf8"));
+    for (const stmt of thStatements) {
       await sql.query(stmt);
     }
   }

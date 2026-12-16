@@ -227,6 +227,7 @@ export function SuperAdminConsole({
   // Invite Form State (single or bulk comma/newline-separated)
   const [inviteEmails, setInviteEmails] = useState("");
   const [inviteRole, setInviteRole] = useState("OWNER");
+  const [inviteTenantId, setInviteTenantId] = useState("");
   const [inviteHours, setInviteHours] = useState(72);
   const [mintedLinks, setMintedLinks] = useState<Array<{ email: string; magicLink: string }>>([]);
 
@@ -329,7 +330,12 @@ export function SuperAdminConsole({
     const res = await fetch("/api/admin/invites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ emails, intendedRole: inviteRole, expiresHours: inviteHours })
+      body: JSON.stringify({
+        emails,
+        intendedRole: inviteRole,
+        tenantId: inviteTenantId || null,
+        expiresHours: inviteHours
+      })
     });
     if (res.ok) {
       const data = (await res.json()) as { created: Array<{ email: string; magicLink: string }> };
@@ -1218,18 +1224,35 @@ export function SuperAdminConsole({
             <div className="cc-grid" style={{ marginBottom: 12 }}>
               <textarea
                 className="cc-input"
-                rows={3}
-                placeholder="owner1@restaurant.com, cpa@hospitalityfirm.com"
+                rows={4}
+                placeholder="owner@restaurant.com, hotel@motelgroup.com, cpa@hospitalityfirm.com"
                 value={inviteEmails}
                 onChange={(e) => setInviteEmails(e.target.value)}
               />
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <select className="cc-select" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
-                  <option value="OWNER">OWNER</option>
+                  <option value="OWNER">OWNER (Restaurant / Hotel Owner)</option>
+                  <option value="CPA_READONLY">CPA_READONLY (Read-Only CPA Portal)</option>
+                  <option value="LENDER_VIEWER">LENDER_VIEWER (Read-Only Lender / Franchisor)</option>
                   <option value="CPA_ADVISOR">CPA_ADVISOR</option>
                   <option value="MULTI_UNIT_DIRECTOR">MULTI_UNIT_DIRECTOR</option>
                   <option value="GM">GM</option>
                   <option value="CHEF">CHEF</option>
+                  <option value="AP_CLERK">AP_CLERK</option>
+                  <option value="VIEWER">VIEWER (Read-Only)</option>
+                </select>
+                <select
+                  className="cc-select"
+                  value={inviteTenantId}
+                  onChange={(e) => setInviteTenantId(e.target.value)}
+                  aria-label="Target Tenant Organization"
+                >
+                  <option value="">New Isolated Hospitality Tenant (30-Day Trial)</option>
+                  {subs.map((s) => (
+                    <option key={s.tenant_id} value={s.tenant_id}>
+                      Attach to Existing: {s.display_name} ({s.slug})
+                    </option>
+                  ))}
                 </select>
                 <input
                   className="cc-input"

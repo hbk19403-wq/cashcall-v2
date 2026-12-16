@@ -41,6 +41,17 @@ export function isReadOnlyRole(role: SessionRole | string | null | undefined): b
   return role === "CPA_READONLY" || role === "LENDER_VIEWER" || role === "VIEWER";
 }
 
+/**
+ * Resolves an invite's intended_role into a valid SessionRole, failing safe to least-privilege
+ * VIEWER (never escalating unknown or read-only roles to OWNER).
+ */
+export function resolveRedeemedRole(intendedRole: string | null | undefined): SessionRole {
+  if (intendedRole && ROLES.includes(intendedRole)) {
+    return intendedRole as SessionRole;
+  }
+  return "VIEWER";
+}
+
 export interface SessionClaims {
   /** Session id (row in auth_sessions is keyed by its SHA-256). */
   readonly sid: string;

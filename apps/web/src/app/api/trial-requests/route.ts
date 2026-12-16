@@ -5,13 +5,43 @@ import { clientIp, getControlDb, newId, writeAuditEvent } from "../../../lib/ser
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+const CANONICAL_POS_PMS = [
+  "Toast",
+  "Clover",
+  "Square",
+  "Maghil",
+  "Cloudbeds",
+  "Oracle OPERA",
+  "Mews",
+  "Maestro",
+  "Mixed",
+  "Other"
+] as const;
+
+function normalizePosOrPms(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  const v = raw.trim();
+  if ((CANONICAL_POS_PMS as readonly string[]).includes(v)) return v;
+  if (/^toast/i.test(v)) return "Toast";
+  if (/^clover/i.test(v)) return "Clover";
+  if (/^square/i.test(v)) return "Square";
+  if (/^maghil/i.test(v)) return "Maghil";
+  if (/^cloudbeds/i.test(v)) return "Cloudbeds";
+  if (/opera/i.test(v)) return "Oracle OPERA";
+  if (/^mews/i.test(v)) return "Mews";
+  if (/^maestro/i.test(v)) return "Maestro";
+  if (/^mixed/i.test(v)) return "Mixed";
+  if (/^other/i.test(v)) return "Other";
+  return v;
+}
+
 const TrialRequestSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   workEmail: z.string().trim().email().max(254),
   phone: z.string().trim().max(32).optional().default(""),
   restaurantName: z.string().trim().min(2).max(140),
   locationCount: z.coerce.number().int().min(1).max(500),
-  currentPos: z.enum(["Toast", "Clover", "Square", "Maghil", "Other"]),
+  currentPos: z.preprocess(normalizePosOrPms, z.enum(CANONICAL_POS_PMS)),
   currentPayroll: z.enum(["ADP", "Gusto", "QuickBooks Payroll", "Paychex", "Other"])
 });
 

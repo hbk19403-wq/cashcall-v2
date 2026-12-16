@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { PAID_PLAN_CODES } from "@cashcall/pricing-config";
+import { PAID_PLAN_CODES, PLANS } from "@cashcall/pricing-config";
 import { hashPassword } from "@cashcall/security-vault";
 import {
   SESSION_TTL_SECONDS,
   buildOtpAuthUri,
   buildSessionCookie,
   generateTotpSecret,
+  isReadOnlyRole,
+  resolveRedeemedRole,
   signSession
 } from "../../../../lib/auth-core";
 import {
@@ -37,8 +39,9 @@ export const runtime = "nodejs";
 const RedeemSchema = z.object({
   token: z.string().min(32).max(128),
   fullName: z.string().trim().min(2).max(120),
-  restaurantName: z.string().trim().min(2).max(140),
+  restaurantName: z.string().trim().min(2).max(140).optional(),
   locationCount: z.coerce.number().int().min(1).max(500).default(1),
+  totalRooms: z.coerce.number().int().min(1).max(2000).optional(),
   timezone: z.string().trim().min(3).max(64).default("America/New_York"),
   planCode: z.enum(PAID_PLAN_CODES).default("PRO_219_ANNUAL"),
   password: z.string().min(12).max(1024)
@@ -79,6 +82,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         i.id,
         i.email,
         i.intended_role,
+        i.tenant_id,
+        t.display_name AS existing_tenant_name,
         i.expires_at,
         i.consumed_at,
         COALESCE(i.trial_days, 30) AS trial_days,
@@ -89,6 +94,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         r.current_pos,
         r.current_payroll
       FROM invite_tokens i
+      LEFT JOIN tenants t ON t.id = i.tenant_id
       LEFT JOIN trial_access_requests r ON r.id = i.trial_request_id
       WHERE i.token_sha256 = ${sha256Hex(token)}
       LIMIT 1
@@ -96,6 +102,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       id: string;
       email: string;
       intended_role: string;
+      tenant_id: string | null;
+      existing_tenant_name: string | null;
       expires_at: string;
       consumed_at: string | null;
       trial_days: number;
@@ -121,10 +129,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         valid: true,
         email: inv.email,
         intendedRole: inv.intended_role,
+        tenantId: inv.tenant_id,
+        existingTenantName: inv.existing_tenant_name,
         trialDays: inv.trial_days,
         expiresAt: inv.expires_at,
         fullName: inv.full_name ?? "",
-        restaurantName: inv.restaurant_name ?? "",
+        restaurantName: inv.existing_tenant_name ?? inv.restaurant_name ?? "",
         locationCount: inv.location_count ?? 1,
         currentPos: inv.current_pos ?? "Toast",
         currentPayroll: inv.current_payroll ?? "ADP"
@@ -197,11 +207,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const userId = newId("usr");
     const tenantId = inv.tenant_id ?? newId("ten");
-    const slug = toSlug(parsed.data.restaurantName);
+    const orgName = (parsed.data.restaurantName ?? "").trim() || "Hospitality Group";
+    let slug = toSlug(orgName);
     const trialDays = Math.max(7, Math.min(90, Number(inv.trial_days || 30)));
     const trialEndsAt = new Date(Date.now() + trialDays * 24 * 3600 * 1000).toISOString();
+    const selectedPlan = PLANS[parsed.data.planCode];
+    const selectedVertical: "RESTAURANT" | "HOTEL" =
+      selectedPlan.vertical === "HOTEL" ? "HOTEL" : "RESTAURANT";
 
-    // 2. Provision isolated tenant + real AES-256-GCM DEK envelope + 40-table Neon silo + 30-day trial subscription
+    if (inv.tenant_id) {
+      const existingTenants = (await sql`
+        SELECT slug FROM tenants WHERE id = ${inv.tenant_id} LIMIT 1
+      `) as Array<{ slug: string }>;
+      if (existingTenants[0]?.slug) {
+        slug = existingTenants[0].slug;
+      }
+    }
+
+    // 2. Provision isolated tenant + real AES-256-GCM DEK envelope + 55-table Neon silo + 30-day trial subscription
     let provisionedSchemaName = resolveTenantSchemaName(tenantId);
     let seededLocations = 0;
     if (!inv.tenant_id) {
@@ -218,7 +241,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           id, slug, legal_name, display_name, isolation_tier, status,
           region_code, inbound_email_token, s3_bucket_name, s3_prefix
         ) VALUES (
-          ${tenantId}, ${slug}, ${parsed.data.restaurantName}, ${parsed.data.restaurantName},
+          ${tenantId}, ${slug}, ${orgName}, ${orgName},
           'SILO_SERVERLESS', 'TRIAL', 'us-east-2', ${inboundToken}, ${s3Bucket}, ${`tenants/${tenantId}/`}
         )
       `;
@@ -232,17 +255,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         ) VALUES (
           ${tenantId}, ${`cc-silo-${provisionedSchemaName}`}, 'br-main', 'aws-us-east-2',
           decode(${envelope.encryptedConnHex}, 'hex'), decode(${envelope.connIvHex}, 'hex'), decode(${envelope.connTagHex}, 'hex'),
-          decode(${envelope.wrappedDekHex}, 'hex'), ${envelope.kmsKeyArn}, 2, 2
+          decode(${envelope.wrappedDekHex}, 'hex'), ${envelope.kmsKeyArn}, 10, 2
         )
       `;
 
-      // Provision isolated 40-table Neon schema + 17 FORCE RLS policies + starter locations
+      // Provision isolated 55-table Neon schema + 100% FORCE RLS policies + starter restaurant/hotel locations
       const silo = await provisionTenantSiloSchema({
         sql,
         tenantId,
-        restaurantName: parsed.data.restaurantName,
+        restaurantName: orgName,
         locationCount: parsed.data.locationCount,
-        timezone: parsed.data.timezone
+        timezone: parsed.data.timezone,
+        vertical: selectedVertical,
+        totalRooms: parsed.data.totalRooms ?? null
       });
       provisionedSchemaName = silo.schemaName;
       seededLocations = silo.seededLocations;
@@ -254,19 +279,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           stripe_status, trial_starts_at, trial_ends_at, current_period_start, current_period_end
         ) VALUES (
           ${tenantId}, 'TRIAL_30D', ${parsed.data.planCode}, 'MONTHLY', ${parsed.data.locationCount},
-          TRUE, 500, 'incomplete', NOW(), ${trialEndsAt}::timestamptz, NOW(), ${trialEndsAt}::timestamptz
+          TRUE, ${selectedPlan.ocrMonthlyCapPerLocation}, 'incomplete', NOW(), ${trialEndsAt}::timestamptz, NOW(), ${trialEndsAt}::timestamptz
         )
       `;
     }
 
-    // 2b. Create seamless Stripe Checkout Session capturing card upfront ($0.00 due today, cancel anytime)
+    // 2b. Create Stripe Checkout Session only for newly provisioned tenant subscriptions (not invited team/CPA seats)
     let stripeCheckoutUrl: string | null = null;
     let stripeCheckoutSessionId: string | null = null;
-    if (isStripeConfigured()) {
+    if (!inv.tenant_id && isStripeConfigured()) {
       try {
         const customerId = await createOrGetStripeCustomer({
           email,
-          name: parsed.data.restaurantName,
+          name: orgName,
           tenantId,
           tenantSlug: slug
         });
@@ -275,7 +300,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           customerId,
           tenantId,
           tenantSlug: slug,
-          legalName: parsed.data.restaurantName,
+          legalName: orgName,
           planCode: parsed.data.planCode as PaidPlanCode,
           locationCount: parsed.data.locationCount,
           trialDays,
@@ -298,18 +323,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }
     }
 
-    // 3. Create User + Encrypted TOTP MFA factor + Active OWNER Membership
+    // 3. Create User + Encrypted TOTP MFA factor + Strictly Scoped Membership (never escalates unknown roles to OWNER)
     const totpSecret = generateTotpSecret();
     const sealed = encryptTotpSecret(totpSecret, secret);
-    const role =
-      inv.intended_role === "CPA_ADVISOR" ||
-      inv.intended_role === "MULTI_UNIT_DIRECTOR" ||
-      inv.intended_role === "GM" ||
-      inv.intended_role === "CHEF" ||
-      inv.intended_role === "AP_CLERK" ||
-      inv.intended_role === "VIEWER"
-        ? inv.intended_role
-        : "OWNER";
+    const role = resolveRedeemedRole(inv.intended_role);
 
     await sql`
       INSERT INTO users (id, email, email_verified_at, password_hash, full_name, mfa_required)
@@ -371,7 +388,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       ip,
       metadata: {
         email,
-        restaurantName: parsed.data.restaurantName,
+        restaurantName: orgName,
+        vertical: selectedVertical,
+        role,
         locationCount: parsed.data.locationCount,
         seededLocations,
         siloSchema: provisionedSchemaName,
@@ -381,12 +400,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }
     });
 
+    const nextRoute = isReadOnlyRole(role)
+      ? "/dashboard/cpa"
+      : selectedVertical === "HOTEL"
+        ? "/dashboard/hotel"
+        : "/dashboard";
+
     const res = NextResponse.json(
       {
         provisioned: true,
         email,
+        role,
         tenantId,
         tenantSlug: slug,
+        vertical: selectedVertical,
+        attachedExistingTenant: Boolean(inv.tenant_id),
+        nextRoute,
         trialDays,
         trialEndsAt,
         planCode: parsed.data.planCode,
