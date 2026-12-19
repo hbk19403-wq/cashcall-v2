@@ -1,16 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { SINGLE_TRUTH_METRICS } from "@cashcall/pricing-config";
-import { getControlDb } from "../../../../lib/server-auth";
+import { getControlDb, requireSession } from "../../../../lib/server-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
  * GET /api/investors/metrics
- * Strictly aggregate, anonymized Control Plane telemetry for the CashCall Seed Data Room (/investors).
+ * Strictly aggregate, anonymized Control Plane telemetry for authenticated users on /investors.
  * Zero tenant PII, zero emails, zero customer P&L or invoice line items are ever queried or exposed.
  */
-export async function GET(): Promise<NextResponse> {
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
   const sql = getControlDb();
   let totalTenants = 1;
   let activeLocations = 6;

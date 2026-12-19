@@ -28,6 +28,7 @@
     "verify:stage-5": "vitest run tests/stage-gates/stage5-price-guard-whatsapp-gpo.test.ts",
     "verify:stage-6": "vitest run tests/stage-gates/stage6-fleet-dr-security.test.ts",
     "verify:stage-7": "vitest run tests/stage-gates/stage7-embedded-ap-fintech.test.ts",
+    "audit:security": "vitest run tests/security tests/phase1/rls-enforcement.test.ts tests/stage-gates/auth-core.test.ts tests/stage-gates/public-surface-and-support-access.test.ts tests/isolation-breach",
     "verify:all": "npm run typecheck && npm run lint && vitest run && npm run build:web"
   },
   "devDependencies": {

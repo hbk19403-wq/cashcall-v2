@@ -2,7 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { formatMillicentsToUsd, parseDollarsToMillicents } from "@cashcall/domain-money";
 import { buildDailySalesJournalEntry } from "@cashcall/integrations";
+import { isReadOnlyRole } from "../../../../lib/auth-core";
 import { getServerRuntime } from "../../../../lib/runtime";
+import { requireSession } from "../../../../lib/server-auth";
 
 const SyncQboSchema = z.object({
   locationId: z.string().min(1),
@@ -23,6 +25,14 @@ const SyncQboSchema = z.object({
  * Rejects writes into locked accounting periods and pushes balanced idempotent Daily Sales JE to QBO/Xero.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
+  if (isReadOnlyRole(auth.session.role)) {
+    return NextResponse.json(
+      { error: "READ_ONLY_ROLE_FORBIDDEN", message: "Read-only roles cannot sync journal entries." },
+      { status: 403 }
+    );
+  }
   const parsed = SyncQboSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_SYNC_PAYLOAD" }, { status: 400 });

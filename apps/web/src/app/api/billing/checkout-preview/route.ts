@@ -8,6 +8,7 @@ import {
   canConnectPos,
   type PlanCode
 } from "@cashcall/pricing-config";
+import { requireSession } from "../../../../lib/server-auth";
 
 const CheckoutPreviewSchema = z.object({
   planCode: z.enum(PAID_PLAN_CODES),
@@ -15,6 +16,8 @@ const CheckoutPreviewSchema = z.object({
 });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
   const parsed = CheckoutPreviewSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_BILLING_SELECTION" }, { status: 400 });

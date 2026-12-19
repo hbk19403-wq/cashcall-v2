@@ -28,7 +28,7 @@ class CashCallServerRuntime {
   readonly whatsapp = new InteractiveWhatsAppEngine();
   readonly qboClient = new AccountingLedgerSyncClient();
   readonly apEngine = new EmbeddedApPaymentEngine();
-  readonly shortPayClaims = new Map<string, ShortPayClaimState>();
+  readonly shortPayClaims = new Map<string, ShortPayClaimState & { tenantId?: string }>();
   readonly lockedPeriods = new Map<string, { locationId: string; periodStart: string; periodEnd: string; checksum: string }>();
   notificationPrefs = {
     whatsappEnabled: true,

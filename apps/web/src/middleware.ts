@@ -49,6 +49,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     res.headers.set("X-Content-Type-Options", "nosniff");
     res.headers.set("X-Frame-Options", "DENY");
     res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=()");
+    res.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     res.headers.set("X-Request-Nonce", nonce);
     return res;
   };

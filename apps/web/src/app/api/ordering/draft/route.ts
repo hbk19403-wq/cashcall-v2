@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { formatMillicentsToUsd, parseDollarsToMillicents } from "@cashcall/domain-money";
 import { buildSmartOrderLine } from "@cashcall/integrations";
+import { isReadOnlyRole } from "../../../../lib/auth-core";
+import { requireSession } from "../../../../lib/server-auth";
 
 const OrderDraftSchema = z.object({
   locationId: z.string().min(1),
@@ -10,6 +12,14 @@ const OrderDraftSchema = z.object({
 });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
+  if (isReadOnlyRole(auth.session.role)) {
+    return NextResponse.json(
+      { error: "READ_ONLY_ROLE_FORBIDDEN", message: "Read-only roles cannot create order drafts." },
+      { status: 403 }
+    );
+  }
   const parsed = OrderDraftSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_ORDER_INPUT" }, { status: 400 });

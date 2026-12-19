@@ -126,17 +126,19 @@ export function OutlookTemplateStudio({ onNotice }: { onNotice: (msg: string) =>
               </select>
             </div>
 
-            <div
+            <iframe
+              title="Outlook Email Signature Preview"
+              sandbox=""
+              srcDoc={`<!doctype html><html><body style="margin:0;padding:12px 14px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;background:#ffffff;color:#0f172a;">${sigHtml}</body></html>`}
               style={{
+                width: "100%",
+                height: 200,
                 background: "#ffffff",
-                color: "#0f172a",
                 borderRadius: 8,
-                padding: "12px 16px 16px 16px",
                 border: "1px solid #cbd5e1",
                 marginBottom: 10,
-                overflowX: "auto"
+                display: "block"
               }}
-              dangerouslySetInnerHTML={{ __html: sigHtml }}
             />
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -186,19 +188,19 @@ export function OutlookTemplateStudio({ onNotice }: { onNotice: (msg: string) =>
             <div style={{ fontSize: 11.5, color: "#cbd5e1", marginBottom: 6 }}>
               <strong>Subject:</strong> <code>{activeTpl.subject}</code>
             </div>
-            <div
+            <iframe
+              title="Branded Email Template Preview"
+              sandbox=""
+              srcDoc={`<!doctype html><html><body style="margin:0;padding:14px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-size:12.5px;background:#ffffff;color:#0f172a;">${activeTpl.htmlBody}</body></html>`}
               style={{
+                width: "100%",
+                height: 230,
                 background: "#ffffff",
-                color: "#0f172a",
                 borderRadius: 8,
-                padding: 14,
                 border: "1px solid #cbd5e1",
-                maxHeight: 230,
-                overflowY: "auto",
                 marginBottom: 10,
-                fontSize: 12.5
+                display: "block"
               }}
-              dangerouslySetInnerHTML={{ __html: activeTpl.htmlBody }}
             />
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

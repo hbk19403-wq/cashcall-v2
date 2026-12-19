@@ -7,12 +7,22 @@ import {
   parseAdpPayrollRegisterCsv,
   parseToastDailySummaryEmail
 } from "@cashcall/integrations";
+import { isReadOnlyRole } from "../../../../lib/auth-core";
+import { requireSession } from "../../../../lib/server-auth";
 
 const TestSyncSchema = z.object({
   provider: z.enum(["MAGHIL", "TOAST_EMAIL", "ADP_CSV", "SQUARE", "CLOVER", "GUSTO", "QBO", "XERO"])
 });
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
+  if (isReadOnlyRole(auth.session.role)) {
+    return NextResponse.json(
+      { error: "READ_ONLY_ROLE_FORBIDDEN", message: "Read-only roles cannot trigger integration sync tests." },
+      { status: 403 }
+    );
+  }
   const parsed = TestSyncSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_PROVIDER" }, { status: 400 });

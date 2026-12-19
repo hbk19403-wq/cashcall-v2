@@ -8,6 +8,8 @@ import {
   sumBigInts
 } from "@cashcall/domain-money";
 import { computeInventoryAdjustedCogs } from "@cashcall/domain-accounting";
+import { isReadOnlyRole } from "../../../../lib/auth-core";
+import { requireSession } from "../../../../lib/server-auth";
 
 const InventoryCountSchema = z.object({
   locationId: z.string().min(1),
@@ -31,6 +33,14 @@ const InventoryCountSchema = z.object({
  * Computes live Mode B Key-Item Inventory Valuation & Inventory-Adjusted Actual CoGS.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireSession(req);
+  if (auth.denied) return auth.denied;
+  if (isReadOnlyRole(auth.session.role)) {
+    return NextResponse.json(
+      { error: "READ_ONLY_ROLE_FORBIDDEN", message: "Read-only roles cannot post inventory counts." },
+      { status: 403 }
+    );
+  }
   const parsed = InventoryCountSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "INVALID_INVENTORY_COUNT" }, { status: 400 });

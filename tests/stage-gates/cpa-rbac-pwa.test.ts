@@ -129,23 +129,74 @@ describe("Role-Scoped Views (Owner/GM/Chef/CPA), CPA Bulk Console & PWA Manifest
     expect(previewData.visibleLocationCount).toBe(1);
   });
 
-  it("bulk-approves CPA client invoices with balanced month-end accrual JE & validates PWA manifest.json", async () => {
+  it("bulk-approves CPA client invoices with session + RBAC enforcement & validates PWA manifest.json", async () => {
+    const body = JSON.stringify({
+      cpaFirmTenantId: "tnt_spoofed_firm",
+      clientTenantSlug: "spice-garden",
+      approvedInvoiceIds: ["inv_1", "inv_2"],
+      monthEndAccrualAmountUsd: "4250.00"
+    });
+
+    // 1. Unauthenticated must fail closed with 401
+    const unauthRes = await postCpaBulkApprove(
+      new NextRequest("http://cpa.app.cashcall.io/api/cpa/bulk-approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    // 2. CPA_READONLY must be blocked with 403
+    const roToken = await signSession(
+      {
+        sid: "sid-cpa-ro-0123456789abcdef0123456789abcdef",
+        uid: "usr_cpa_ro",
+        email: "ro@cpa.example.com",
+        role: "CPA_READONLY",
+        tenantId: "ten_hbk_canary",
+        tenantSlug: "hbk-group",
+        locations: [],
+        exp: Math.floor(Date.now() / 1000) + 600
+      },
+      TEST_SECRET
+    );
+    const roRes = await postCpaBulkApprove(
+      new NextRequest("http://cpa.app.cashcall.io/api/cpa/bulk-approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie: `${SESSION_COOKIE}=${roToken}` },
+        body
+      })
+    );
+    expect(roRes.status).toBe(403);
+
+    // 3. Authenticated CPA_ADVISOR succeeds and tenant ID comes from verified session (not body)
+    const advisorToken = await signSession(
+      {
+        sid: "sid-cpa-adv-0123456789abcdef0123456789abcdef",
+        uid: "usr_cpa_adv",
+        email: "adv@cpa.example.com",
+        role: "CPA_ADVISOR",
+        tenantId: "ten_cpa_verified",
+        tenantSlug: "cpa-firm",
+        locations: [],
+        exp: Math.floor(Date.now() / 1000) + 600
+      },
+      TEST_SECRET
+    );
     const req = new NextRequest("http://cpa.app.cashcall.io/api/cpa/bulk-approve", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        cpaFirmTenantId: "tnt_cpa_1",
-        clientTenantSlug: "spice-garden",
-        approvedInvoiceIds: ["inv_1", "inv_2"],
-        monthEndAccrualAmountUsd: "4250.00"
-      })
+      headers: { "Content-Type": "application/json", cookie: `${SESSION_COOKIE}=${advisorToken}` },
+      body
     });
     const res = await postCpaBulkApprove(req);
     const data = (await res.json()) as {
+      cpaFirmTenantId: string;
       invoicesApprovedForGlSync: number;
       monthEndAccrualJe: { amountFormatted: string; balanced: boolean };
     };
     expect(res.status).toBe(200);
+    expect(data.cpaFirmTenantId).toBe("ten_cpa_verified");
     expect(data.invoicesApprovedForGlSync).toBe(2);
     expect(data.monthEndAccrualJe.amountFormatted).toBe("$4,250.00");
     expect(data.monthEndAccrualJe.balanced).toBe(true);
