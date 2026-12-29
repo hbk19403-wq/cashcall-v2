@@ -422,7 +422,7 @@ export async function runCloudPaperclipHeartbeat(params: {
     `,
     sql`
       SELECT id, work_email, restaurant_name, location_count, created_at
-      FROM plg_audit_leads
+      FROM plg_overcharge_audit_leads
       ORDER BY created_at DESC
       LIMIT 5
     `,

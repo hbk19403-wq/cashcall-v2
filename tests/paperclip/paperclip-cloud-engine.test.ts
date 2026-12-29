@@ -59,7 +59,7 @@ vi.mock("@neondatabase/serverless", () => ({
         }
       ];
     }
-    if (q.includes("FROM plg_audit_leads")) return [];
+    if (q.includes("FROM plg_overcharge_audit_leads")) return [];
     if (q.includes("FROM admin_sales_crm_accounts")) return [];
     return [];
   }
@@ -189,5 +189,34 @@ describe("Option A: 24/7 Cloud Paperclip AI Heartbeat Engine", () => {
       path: "/api/cron/paperclip-heartbeat",
       schedule: "0 12 * * *"
     });
+  });
+
+  it("queries ONLY real Control Plane tables defined in packages/control-db/sql/*.sql (prevents table-name typos)", () => {
+    const sqlDir = path.join(REPO_ROOT, "packages/control-db/sql");
+    const definedTables = new Set<string>();
+    for (const file of fs.readdirSync(sqlDir)) {
+      if (!file.endsWith(".sql")) continue;
+      const ddl = fs.readFileSync(path.join(sqlDir, file), "utf8");
+      for (const m of ddl.matchAll(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-z_][a-z0-9_]*)/gi)) {
+        if (m[1]) definedTables.add(m[1].toLowerCase());
+      }
+    }
+
+    const targets = [
+      "apps/web/src/app/api/admin/paperclip/route.ts",
+      "apps/web/src/app/api/webhooks/paperclip/route.ts",
+      "apps/web/src/lib/paperclip-cloud-engine.ts"
+    ];
+    const missing: string[] = [];
+    for (const rel of targets) {
+      const src = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+      for (const m of src.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+([a-z_][a-z0-9_]*)\b/g)) {
+        const tbl = (m[1] ?? "").toLowerCase();
+        if (!definedTables.has(tbl)) {
+          missing.push(`${rel}: ${tbl}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

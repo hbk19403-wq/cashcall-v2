@@ -146,6 +146,7 @@ function statusBadge(status: string): string {
 export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string) => void }) {
   const [data, setData] = useState<PaperclipStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [expandedApproval, setExpandedApproval] = useState<string | null>("apr_pricing_trial_align");
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
@@ -155,14 +156,21 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/admin/paperclip", { cache: "no-store" });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
-        onNotice(err.message ?? `Paperclip load failed (HTTP ${res.status})`);
+        const msg = err.message ?? `Paperclip load failed (HTTP ${res.status})`;
+        setLoadError(msg);
+        onNotice(msg);
         return;
       }
       setData((await res.json()) as PaperclipStateResponse);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Network error loading Paperclip AI Board";
+      setLoadError(msg);
+      onNotice(msg);
     } finally {
       setLoading(false);
     }
@@ -203,6 +211,9 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
     return (
       <div className="cc-card">
         <p style={{ marginTop: 0 }}>Could not load Paperclip AI Board state.</p>
+        {loadError && (
+          <p style={{ color: "#fca5a5", fontSize: 12.5, fontFamily: "monospace" }}>{loadError}</p>
+        )}
         <button type="button" className="cc-btn-primary" onClick={() => void load()}>
           Retry
         </button>

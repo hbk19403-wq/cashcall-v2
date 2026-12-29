@@ -138,7 +138,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         LEFT JOIN subscriptions s ON s.tenant_id = t.id
       `,
       sql`SELECT count(*) FILTER (WHERE status = 'PENDING')::int AS pending_requests FROM trial_access_requests`,
-      sql`SELECT count(*)::int AS total_leads FROM plg_audit_leads`,
+      sql`SELECT count(*)::int AS total_leads FROM plg_overcharge_audit_leads`,
       sql`SELECT count(*) FILTER (WHERE stage IN ('REPLIED', 'PILOT_TRIAL'))::int AS warm_cnt FROM admin_sales_crm_accounts`
     ]);
 
@@ -280,6 +280,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to load Paperclip Board state";
+    console.error("[api/admin/paperclip GET]", message);
     return NextResponse.json(
       { error: "PAPERCLIP_LOAD_FAILED", message },
       { status: 500, headers: { "Cache-Control": "no-store" } }
@@ -520,6 +521,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: true, id: approvalId }, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to update Paperclip control plane";
+    console.error("[api/admin/paperclip POST]", message);
     return NextResponse.json({ error: "PAPERCLIP_MUTATION_FAILED", message }, { status: 500 });
   }
 }
