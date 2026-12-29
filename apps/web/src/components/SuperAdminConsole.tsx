@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminSalesCrmPanel } from "./AdminSalesCrmPanel";
+import { AdminPaperclipBoardPanel } from "./AdminPaperclipBoardPanel";
 
-type AdminTab = "overview" | "subscriptions" | "finance" | "telemetry" | "invites" | "crm" | "users" | "health";
+type AdminTab = "overview" | "subscriptions" | "finance" | "telemetry" | "invites" | "crm" | "users" | "health" | "paperclip";
 
 interface OverviewData {
   readonly admin: { email: string; uid: string };
@@ -204,7 +205,8 @@ export function SuperAdminConsole({
     t === "invites" ||
     t === "crm" ||
     t === "users" ||
-    t === "health"
+    t === "health" ||
+    t === "paperclip"
       ? t
       : "overview";
 
@@ -467,7 +469,8 @@ export function SuperAdminConsole({
             ["crm", "5. Sales CRM (40 Targets)"],
             ["telemetry", "6. Usage & OCR Telemetry"],
             ["users", "7. Users & Orgs"],
-            ["health", "8. System Health & Audits"]
+            ["health", "8. System Health & Audits"],
+            ["paperclip", "9. Paperclip AI Board"]
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1370,6 +1373,9 @@ export function SuperAdminConsole({
 
       {/* MODULE 5: FOUNDING-SALES CRM (40 VERIFIED TARGETS) */}
       {tab === "crm" && <AdminSalesCrmPanel onNotice={(msg) => setNotice(msg)} />}
+
+      {/* MODULE 9: PAPERCLIP AI BOARD COMMAND CENTER */}
+      {tab === "paperclip" && <AdminPaperclipBoardPanel onNotice={(msg) => setNotice(msg)} />}
 
       {/* MODULE 6: USER, ORG & SEAT DIRECTORY */}
       {tab === "users" && (

@@ -208,6 +208,10 @@ async function main(): Promise<void> {
     __dirname,
     "../packages/control-db/sql/0010_trial_requests_hotel_pms.sql"
   );
+  const paperclipControlSqlPath = path.resolve(
+    __dirname,
+    "../packages/control-db/sql/0011_paperclip_ai_control_plane.sql"
+  );
   const tenantSqlPath = path.resolve(
     __dirname,
     "../packages/tenant-db/sql/0001_tenant_silo_init.sql"
@@ -307,6 +311,12 @@ async function main(): Promise<void> {
   if (fs.existsSync(trialHotelPmsSqlPath)) {
     const thStatements = splitPostgresStatements(fs.readFileSync(trialHotelPmsSqlPath, "utf8"));
     for (const stmt of thStatements) {
+      await sql.query(stmt);
+    }
+  }
+  if (fs.existsSync(paperclipControlSqlPath)) {
+    const pcStatements = splitPostgresStatements(fs.readFileSync(paperclipControlSqlPath, "utf8"));
+    for (const stmt of pcStatements) {
       await sql.query(stmt);
     }
   }

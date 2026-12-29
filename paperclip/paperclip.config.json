@@ -1,0 +1,126 @@
+{
+  "schema": "agentcompanies/v1",
+  "company": {
+    "slug": "cashcall-io",
+    "name": "CashCall.io",
+    "mission": "Become the #1 6:00 AM Margin Command Center for independent Restaurants and Hotels/Motels (20-150 keys) in the USA.",
+    "northStarMetric": "Paying Locations",
+    "hardMonthlyCapCents": 30000,
+    "wave2UnlockMrrCents": 500000,
+    "wave3UnlockMrrCents": 1000000,
+    "targets90Day": {
+      "payingLocations": 100,
+      "mrrCents": 1500000,
+      "qualifiedDemos": 300,
+      "maxChurnBps": 500
+    }
+  },
+  "bridge": {
+    "webhookUrl": "https://cashcall.io/api/webhooks/paperclip",
+    "auth": "HMAC-SHA256 (x-paperclip-signature + x-paperclip-timestamp)",
+    "secretEnvVar": "PAPERCLIP_WEBHOOK_SECRET",
+    "adminUiUrl": "https://cashcall.io/admin?tab=paperclip"
+  },
+  "agents": [
+    {
+      "slug": "ceo",
+      "name": "CEO Agent",
+      "reportsTo": "board",
+      "wave": 1,
+      "status": "ACTIVE",
+      "monthlyBudgetCents": 5500,
+      "heartbeatCron": "30 6 * * *",
+      "primaryMetric": "Paying Locations, MRR & Agent Burn < $300/mo"
+    },
+    {
+      "slug": "cmo",
+      "name": "CMO Agent",
+      "reportsTo": "ceo",
+      "wave": 1,
+      "status": "ACTIVE",
+      "monthlyBudgetCents": 5000,
+      "heartbeatCron": "0 8 * * 1-5",
+      "primaryMetric": "Inbound Demo Leads & Hook CTR"
+    },
+    {
+      "slug": "sales-sdr",
+      "name": "Head of Sales / SDR Agent",
+      "reportsTo": "ceo",
+      "wave": 1,
+      "status": "ACTIVE",
+      "monthlyBudgetCents": 7000,
+      "heartbeatCron": "0 9,14 * * 1-5",
+      "primaryMetric": "Qualified Demos Booked (Target: 300 in 90d)"
+    },
+    {
+      "slug": "cto",
+      "name": "CTO / Product Agent",
+      "reportsTo": "ceo",
+      "wave": 1,
+      "status": "ACTIVE",
+      "monthlyBudgetCents": 7000,
+      "heartbeatCron": "0 10 * * 1-5",
+      "primaryMetric": "Time-to-Live < 30 min & Zero Security Regressions"
+    },
+    {
+      "slug": "customer-success",
+      "name": "Customer Success Agent",
+      "reportsTo": "ceo",
+      "wave": 2,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 5500,
+      "heartbeatCron": "0 11 * * 1-5",
+      "primaryMetric": "Trial-to-Paid %, Churn < 3%, Brief Open Rate > 85%"
+    },
+    {
+      "slug": "engineer",
+      "name": "Engineer Agent",
+      "reportsTo": "cto",
+      "wave": 3,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 10500,
+      "heartbeatCron": "0 11 * * 1-5",
+      "primaryMetric": "Feature Velocity & 100% Green Security/Formula Tests"
+    },
+    {
+      "slug": "data-finance",
+      "name": "Data / Finance Agent",
+      "reportsTo": "ceo",
+      "wave": 3,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 5000,
+      "heartbeatCron": "0 7 * * 1,5",
+      "primaryMetric": "MRR, CAC, LTV, Unit Economics & OCR Accuracy > 98%"
+    },
+    {
+      "slug": "content-creative",
+      "name": "Content & Creative Agent",
+      "reportsTo": "cmo",
+      "wave": 2,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 5500,
+      "heartbeatCron": "0 9 * * 1,3,5",
+      "primaryMetric": "Short-Form Hook Views & Demo Landing CVR"
+    },
+    {
+      "slug": "partnerships",
+      "name": "Partnerships Agent",
+      "reportsTo": "ceo",
+      "wave": 2,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 5500,
+      "heartbeatCron": "0 10 * * 1,4",
+      "primaryMetric": "Partner-Sourced Paying Locations (CPAs, AAHOA, POS Resellers)"
+    },
+    {
+      "slug": "qa-compliance",
+      "name": "QA / Compliance Agent",
+      "reportsTo": "ceo",
+      "wave": 2,
+      "status": "PAUSED_PENDING_APPROVAL",
+      "monthlyBudgetCents": 4500,
+      "heartbeatCron": "0 12 * * 1-5",
+      "primaryMetric": "Zero Compliance Violations & 100% Claim Accuracy"
+    }
+  ]
+}
