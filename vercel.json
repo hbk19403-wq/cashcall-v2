@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/daily-profit-brief",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/paperclip-heartbeat",
+      "schedule": "0 12 * * *"
     }
   ],
   "headers": [

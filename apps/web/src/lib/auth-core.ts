@@ -335,12 +335,14 @@ const PUBLIC_API: readonly string[] = [
 /** Single-use invite redemption page: strictly requires 32-128 char URL-safe token segment. */
 const PUBLIC_INVITE_PAGE = /^\/invite\/[A-Za-z0-9_-]{32,128}$/;
 
-/** Called by other companies' servers. No session; each verifies a signature or shared secret itself. */
+/** Called by other companies' servers or Vercel Cron. No session; each verifies a signature or CRON_SECRET itself. */
 const WEBHOOK_API: readonly string[] = [
   "/api/webhooks/stripe",
   "/api/webhooks/twilio-whatsapp",
   "/api/webhooks/inbound-email",
-  "/api/webhooks/paperclip"
+  "/api/webhooks/paperclip",
+  "/api/cron/daily-profit-brief",
+  "/api/cron/paperclip-heartbeat"
 ];
 
 const PUBLIC_FILES = /^\/(manifest\.json|favicon\.ico|robots\.txt|sitemap\.xml|CashCall_Mutual_NDA\.pdf|\.well-known\/apple-app-site-association|\.well-known\/assetlinks\.json|icons\/[A-Za-z0-9._-]+|[A-Za-z0-9_-]+\.(png|svg|jpg|jpeg|webp|ico|txt|m4a|mp3|mp4))$/;

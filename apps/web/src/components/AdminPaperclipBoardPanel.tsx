@@ -110,6 +110,14 @@ interface PaperclipStateResponse {
   readonly activeAllocatedBudgetCents: number;
   readonly bridgeConfigured: boolean;
   readonly bridgeWebhookUrl: string;
+  readonly cloudEngine?: {
+    readonly cronPath: string;
+    readonly cronScheduleLabel: string;
+    readonly anthropicConfigured: boolean;
+    readonly resendConfigured: boolean;
+    readonly cronSecretConfigured: boolean;
+    readonly boardEmailTarget: string;
+  };
   readonly boardBrief: DailyBoardBrief;
   readonly agents: readonly PaperclipAgentRow[];
   readonly tasks: readonly PaperclipTaskRow[];
@@ -141,6 +149,8 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [expandedApproval, setExpandedApproval] = useState<string | null>("apr_pricing_trial_align");
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [emailTargets, setEmailTargets] = useState<Record<string, { to: string; subject: string }>>({});
+  const [lastHeartbeatMemo, setLastHeartbeatMemo] = useState<string | null>(null);
   const [subView, setSubView] = useState<"approvals" | "org" | "sprint" | "bridge">("approvals");
 
   const load = useCallback(async () => {
@@ -231,6 +241,45 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
               type="button"
+              className="cc-btn-primary"
+              disabled={busyKey !== null || controls.emergency_stop}
+              onClick={async () => {
+                setBusyKey("heartbeat");
+                try {
+                  const res = await fetch("/api/admin/paperclip", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "run_heartbeat_now", sendBoardEmail: true })
+                  });
+                  const json = (await res.json().catch(() => ({}))) as {
+                    ok?: boolean;
+                    ceoMemo?: string;
+                    totalCostCents?: number;
+                    runs?: unknown[];
+                    boardEmail?: { sent?: boolean; to?: string; reason?: string };
+                    message?: string;
+                  };
+                  if (!res.ok) {
+                    onNotice(json.message ?? `Heartbeat blocked (HTTP ${res.status})`);
+                    return;
+                  }
+                  if (json.ceoMemo) setLastHeartbeatMemo(json.ceoMemo);
+                  const emailStatus = json.boardEmail?.sent
+                    ? `Board Brief emailed to ${json.boardEmail.to}`
+                    : `Email skipped (${json.boardEmail?.reason ?? "not sent"})`;
+                  onNotice(
+                    `Wave 1 Heartbeat complete (${json.runs?.length ?? 0} agents · ${fmtCents(json.totalCostCents ?? 0)} burn · ${emailStatus}).`
+                  );
+                  await load();
+                } finally {
+                  setBusyKey(null);
+                }
+              }}
+            >
+              {busyKey === "heartbeat" ? "Running Wave 1 Agents..." : "Run Wave 1 Heartbeat Now"}
+            </button>
+            <button
+              type="button"
               className="cc-btn-print"
               disabled={busyKey !== null}
               onClick={() => void load()}
@@ -315,18 +364,33 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
         </div>
 
         <div className="cc-card">
-          <div style={{ fontSize: 12, color: "#94a3b8" }}>RULE 5 APPROVAL QUEUE</div>
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>RULE 5 APPROVAL QUEUE &amp; CLOUD CRON</div>
           <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4, color: pendingApprovals.length > 0 ? "#fbbf24" : "#34d399" }}>
             {pendingApprovals.length} Pending
           </div>
           <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 6 }}>
-            Bridge Webhook:{" "}
-            <strong style={{ color: data.bridgeConfigured ? "#34d399" : "#fbbf24" }}>
-              {data.bridgeConfigured ? "HMAC Armed" : "Set PAPERCLIP_WEBHOOK_SECRET"}
+            7 AM ET Cloud Engine:{" "}
+            <strong style={{ color: data.cloudEngine?.anthropicConfigured && data.cloudEngine?.cronSecretConfigured ? "#34d399" : "#fbbf24" }}>
+              {data.cloudEngine?.anthropicConfigured && data.cloudEngine?.cronSecretConfigured ? "24/7 Armed" : "Check Env"}
+            </strong>{" "}
+            · Email:{" "}
+            <strong style={{ color: data.cloudEngine?.resendConfigured ? "#34d399" : "#fbbf24" }}>
+              {data.cloudEngine?.boardEmailTarget ?? "founder@cashcall.io"}
             </strong>
           </div>
         </div>
       </div>
+
+      {lastHeartbeatMemo && (
+        <section className="cc-card" style={{ borderColor: "#10b981", background: "#06281e" }}>
+          <div style={{ fontSize: 12, color: "#34d399", fontWeight: 700, marginBottom: 6 }}>
+            LATEST AI CEO EXECUTIVE MEMO (LIVE WAVE 1 HEARTBEAT)
+          </div>
+          <div style={{ fontSize: 13.5, color: "#ecfdf5", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+            {lastHeartbeatMemo}
+          </div>
+        </section>
+      )}
 
       {/* Product Blockers + Top 3 Decisions Snapshot */}
       <div className="cc-grid">
@@ -524,10 +588,76 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
                           </button>
                         </>
                       ) : (
-                        <span style={{ fontSize: 12, color: "#94a3b8" }}>
-                          Decided by {item.decided_by_email ?? "Board"}
-                          {item.decision_note ? ` — "${item.decision_note}"` : ""}
-                        </span>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", width: "100%" }}>
+                          <span style={{ fontSize: 12, color: "#94a3b8" }}>
+                            Decided by {item.decided_by_email ?? "Board"}
+                            {item.decision_note ? ` — "${item.decision_note}"` : ""}
+                          </span>
+                          {item.status === "APPROVED" && item.category === "EXTERNAL_EMAIL" && (
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", width: "100%", marginTop: 6 }}>
+                              <input
+                                type="email"
+                                placeholder="Recipient email (e.g. owner@restaurant.com)"
+                                value={emailTargets[item.id]?.to ?? ""}
+                                onChange={(e) =>
+                                  setEmailTargets((prev) => ({
+                                    ...prev,
+                                    [item.id]: { to: e.target.value, subject: prev[item.id]?.subject ?? item.title }
+                                  }))
+                                }
+                                style={{
+                                  flex: "1 1 200px",
+                                  background: "#020617",
+                                  color: "#f8fafc",
+                                  border: "1px solid #334155",
+                                  borderRadius: 6,
+                                  padding: "7px 10px",
+                                  fontSize: 12
+                                }}
+                              />
+                              <input
+                                type="text"
+                                placeholder="Email subject"
+                                value={emailTargets[item.id]?.subject ?? item.title}
+                                onChange={(e) =>
+                                  setEmailTargets((prev) => ({
+                                    ...prev,
+                                    [item.id]: { to: prev[item.id]?.to ?? "", subject: e.target.value }
+                                  }))
+                                }
+                                style={{
+                                  flex: "1 1 220px",
+                                  background: "#020617",
+                                  color: "#f8fafc",
+                                  border: "1px solid #334155",
+                                  borderRadius: 6,
+                                  padding: "7px 10px",
+                                  fontSize: 12
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="cc-btn-primary"
+                                style={{ fontSize: 12 }}
+                                disabled={busyKey === `send:${item.id}` || !(emailTargets[item.id]?.to ?? "").includes("@")}
+                                onClick={() =>
+                                  void mutate(
+                                    `send:${item.id}`,
+                                    {
+                                      action: "send_approved_email",
+                                      id: item.id,
+                                      toEmail: emailTargets[item.id]?.to ?? "",
+                                      subject: emailTargets[item.id]?.subject ?? item.title
+                                    },
+                                    `Sent Board-approved email to ${emailTargets[item.id]?.to ?? ""}`
+                                  )
+                                }
+                              >
+                                Send Approved Email via Resend
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>

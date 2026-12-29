@@ -2,14 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { PLANS, type PlanCode } from "@cashcall/pricing-config";
 import { requireSuperAdminApi } from "../../../../lib/admin-guard";
-import { newId, writeAuditEvent, type Sql } from "../../../../lib/server-auth";
+import { newId, writeAuditEvent } from "../../../../lib/server-auth";
 import {
-  PAPERCLIP_SEED_AGENTS,
-  PAPERCLIP_SEED_APPROVALS,
-  PAPERCLIP_SEED_TASKS,
   type PaperclipAgentStatus
 } from "../../../../lib/paperclip-seed";
 import { buildDailyBoardBrief } from "../../../../lib/paperclip-control";
+import {
+  ensurePaperclipSeeded,
+  runCloudPaperclipHeartbeat
+} from "../../../../lib/paperclip-cloud-engine";
+import { sendDailyBriefEmailViaResend } from "../../../../lib/daily-brief-dispatcher";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,6 +47,16 @@ const BoardActionSchema = z.discriminatedUnion("action", [
     status: z.enum(["PENDING", "IN_PROGRESS", "QUEUED_FOR_APPROVAL", "DONE", "KILLED"])
   }),
   z.object({
+    action: z.literal("run_heartbeat_now"),
+    sendBoardEmail: z.boolean().default(true)
+  }),
+  z.object({
+    action: z.literal("send_approved_email"),
+    id: z.string().min(3).max(80),
+    toEmail: z.string().trim().email().max(180),
+    subject: z.string().trim().min(3).max(180)
+  }),
+  z.object({
     action: z.literal("enqueue_approval"),
     category: z.enum([
       "EXTERNAL_EMAIL",
@@ -64,53 +76,6 @@ const BoardActionSchema = z.discriminatedUnion("action", [
     complianceCheck: z.string().trim().min(2).max(400).default("Queued by Board")
   })
 ]);
-
-async function ensurePaperclipSeeded(sql: Sql): Promise<void> {
-  await sql`
-    INSERT INTO paperclip_board_controls (id, emergency_stop, hard_monthly_cap_cents, wave2_unlock_mrr_cents, wave3_unlock_mrr_cents)
-    VALUES ('singleton', FALSE, 30000, 500000, 1000000)
-    ON CONFLICT (id) DO NOTHING
-  `;
-
-  for (const agent of PAPERCLIP_SEED_AGENTS) {
-    await sql`
-      INSERT INTO paperclip_agents (
-        slug, display_name, reports_to, wave, status, monthly_budget_cents,
-        heartbeat_cron, primary_metric, charter_summary
-      ) VALUES (
-        ${agent.slug}, ${agent.displayName}, ${agent.reportsTo}, ${agent.wave}, ${agent.status},
-        ${agent.monthlyBudgetCents}, ${agent.heartbeatCron}, ${agent.primaryMetric}, ${agent.charterSummary}
-      )
-      ON CONFLICT (slug) DO NOTHING
-    `;
-  }
-
-  for (const task of PAPERCLIP_SEED_TASKS) {
-    await sql`
-      INSERT INTO paperclip_tasks (
-        id, sprint_window, title, owner_slug, deadline_label,
-        definition_of_done, metric_moved, status, deliverable_md
-      ) VALUES (
-        ${task.id}, ${task.sprintWindow}, ${task.title}, ${task.ownerSlug}, ${task.deadlineLabel},
-        ${task.definitionOfDone}, ${task.metricMoved}, ${task.status}, ${task.deliverableMd}
-      )
-      ON CONFLICT (id) DO NOTHING
-    `;
-  }
-
-  for (const apr of PAPERCLIP_SEED_APPROVALS) {
-    await sql`
-      INSERT INTO paperclip_approval_queue (
-        id, category, requested_by_slug, title, summary, draft_content,
-        estimated_cost_cents, metric_moved, compliance_check, status
-      ) VALUES (
-        ${apr.id}, ${apr.category}, ${apr.requestedBySlug}, ${apr.title}, ${apr.summary},
-        ${apr.draftContent}, ${apr.estimatedCostCents}, ${apr.metricMoved}, ${apr.complianceCheck}, 'PENDING'
-      )
-      ON CONFLICT (id) DO NOTHING
-    `;
-  }
-}
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const guard = await requireSuperAdminApi(req);
@@ -297,6 +262,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         activeAllocatedBudgetCents,
         bridgeConfigured: (process.env["PAPERCLIP_WEBHOOK_SECRET"]?.trim().length ?? 0) >= 32,
         bridgeWebhookUrl: "https://cashcall.io/api/webhooks/paperclip",
+        cloudEngine: {
+          cronPath: "/api/cron/paperclip-heartbeat",
+          cronScheduleLabel: "Daily 7:00 AM ET (Vercel Pro Cron · 0 12 * * * UTC)",
+          anthropicConfigured: Boolean(process.env["ANTHROPIC_API_KEY"]?.trim()),
+          resendConfigured: Boolean(process.env["RESEND_API_KEY"]?.trim()),
+          cronSecretConfigured: (process.env["CRON_SECRET"]?.trim().length ?? 0) >= 16,
+          boardEmailTarget: process.env["ADMIN_NOTIFICATION_EMAIL"] || "founder@cashcall.io"
+        },
         boardBrief,
         agents,
         tasks: taskRows,
@@ -456,6 +429,72 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: "NOT_FOUND", message: "Task not found" }, { status: 404 });
       }
       return NextResponse.json({ ok: true, task: updated[0] });
+    }
+
+    if (input.action === "run_heartbeat_now") {
+      const result = await runCloudPaperclipHeartbeat({
+        sql,
+        trigger: "manual",
+        actorUserId: session.uid,
+        sendBoardEmail: input.sendBoardEmail
+      });
+      return NextResponse.json(result, { status: result.ok ? 200 : 423 });
+    }
+
+    if (input.action === "send_approved_email") {
+      const rows = (await sql`
+        SELECT id, category, title, draft_content, status
+        FROM paperclip_approval_queue
+        WHERE id = ${input.id}
+        LIMIT 1
+      `) as Array<{ id: string; category: string; title: string; draft_content: string; status: string }>;
+      const item = rows[0];
+      if (!item) {
+        return NextResponse.json({ error: "NOT_FOUND", message: "Approval item not found" }, { status: 404 });
+      }
+      if (item.status !== "APPROVED") {
+        return NextResponse.json(
+          { error: "BOARD_APPROVAL_REQUIRED", message: "Item must be APPROVED by the Board before sending" },
+          { status: 403 }
+        );
+      }
+      if (item.category !== "EXTERNAL_EMAIL") {
+        return NextResponse.json(
+          { error: "NOT_EMAIL_CATEGORY", message: "Only EXTERNAL_EMAIL items can be dispatched via email" },
+          { status: 400 }
+        );
+      }
+      const escapedBody = item.draft_content
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\n/g, "<br/>");
+      const sent = await sendDailyBriefEmailViaResend({
+        to: input.toEmail,
+        subject: input.subject,
+        html: `<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-size:14px;line-height:1.6;color:#0f172a">${escapedBody}</div>`,
+        text: item.draft_content
+      });
+      if (!sent.sent) {
+        return NextResponse.json(
+          { error: "EMAIL_SEND_FAILED", message: sent.reason ?? "Resend email delivery failed" },
+          { status: 502 }
+        );
+      }
+      await writeAuditEvent(sql, {
+        eventType: "PAPERCLIP_APPROVED_EMAIL_SENT",
+        severity: "INFO",
+        tenantId: null,
+        actorUserId: session.uid,
+        ip,
+        metadata: {
+          approvalId: item.id,
+          toEmail: input.toEmail,
+          subject: input.subject,
+          providerId: sent.providerId ?? null
+        }
+      });
+      return NextResponse.json({ ok: true, providerId: sent.providerId ?? null, toEmail: input.toEmail });
     }
 
     // enqueue_approval
