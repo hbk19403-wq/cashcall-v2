@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getControlDb, requireSession } from "../../../../lib/server-auth";
+import { loadUserNotificationPreferences } from "../../../../lib/digest-repo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -84,23 +85,55 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
             ? "DAY_23_7D_LEFT"
             : "ACTIVE_TRIAL";
 
-    // Query actual connected integrations for this tenant — zero hardcoded tenant special cases
-    const connRows = (await sql`
-      SELECT DISTINCT provider
-      FROM tenant_integration_connections
-      WHERE tenant_id = ${session.tenantId} AND status = 'CONNECTED'
-    `.catch(() => [])) as Array<{ provider: string }>;
-    const connectedProviders = new Set(connRows.map((c) => c.provider));
+    // Query actual connected integrations, uploaded invoices, and notification prefs — zero hardcoded special cases
+    const [connRows, usageRows, notifPrefs] = await Promise.all([
+      sql`
+        SELECT DISTINCT provider
+        FROM tenant_integration_connections
+        WHERE tenant_id = ${session.tenantId} AND status = 'CONNECTED'
+      `.catch(() => []),
+      sql`
+        SELECT COALESCE(SUM(ocr_invoices_processed + edi_invoices_processed), 0)::int AS total_invoices
+        FROM tenant_monthly_usage
+        WHERE tenant_id = ${session.tenantId}
+      `.catch(() => []),
+      loadUserNotificationPreferences({ sql, session, locationId: null }).catch(() => null)
+    ]);
+
+    const connectedProviders = new Set((connRows as Array<{ provider: string }>).map((c) => c.provider));
     const posConnected =
       connectedProviders.has("SQUARE") ||
       connectedProviders.has("CLOVER") ||
-      connectedProviders.has("TOAST");
+      connectedProviders.has("TOAST") ||
+      connectedProviders.has("MAGHIL");
+    const pmsConnected =
+      connectedProviders.has("PMS_NIGHT_AUDIT") ||
+      connectedProviders.has("CLOUDBEDS") ||
+      connectedProviders.has("OPERA");
+    const salesOrAuditConnected = posConnected || pmsConnected;
     const payrollConnected = connectedProviders.has("ADP") || connectedProviders.has("GUSTO");
+    const totalInvoices = Number(
+      ((usageRows as Array<{ total_invoices?: number }>)[0]?.total_invoices) ?? 0
+    );
+    const firstInvoiceUploaded = totalInvoices > 0;
+    const digestEnabled = Boolean(
+      notifPrefs &&
+        ((notifPrefs.whatsappEnabled && notifPrefs.whatsappPhoneE164.trim().length > 0) ||
+          (notifPrefs.smsFallbackEnabled && notifPrefs.smsPhoneE164.trim().length > 0) ||
+          notifPrefs.emailEnabled)
+    );
+    const vertical: "HOTEL" | "RESTAURANT" =
+      row.plan_code?.startsWith("HOTEL_") || row.pending_plan_code?.startsWith("HOTEL_")
+        ? "HOTEL"
+        : "RESTAURANT";
+    const completedSteps =
+      (salesOrAuditConnected ? 1 : 0) + (firstInvoiceUploaded ? 1 : 0) + (digestEnabled ? 1 : 0);
 
     const res = NextResponse.json({
       tenantId: row.tenant_id,
       tenantName: row.display_name,
       tenantSlug: row.slug,
+      vertical,
       planCode: row.plan_code ?? "TRIAL_30D",
       pendingPlanCode: row.pending_plan_code ?? "PRO_219_ANNUAL",
       licensedLocations: row.licensed_locations ?? 1,
@@ -117,9 +150,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
       onboarding: {
         posConnected,
+        pmsConnected,
+        salesOrAuditConnected,
         payrollConnected,
-        firstInvoiceUploaded: false,
-        digestEnabled: !isTrial
+        firstInvoiceUploaded,
+        digestEnabled,
+        completedSteps,
+        totalSteps: 3
       }
     });
     res.headers.set("Cache-Control", "no-store");

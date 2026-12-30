@@ -148,7 +148,7 @@ export function AdminPaperclipBoardPanel({ onNotice }: { onNotice: (msg: string)
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [expandedApproval, setExpandedApproval] = useState<string | null>("apr_pricing_trial_align");
+  const [expandedApproval, setExpandedApproval] = useState<string | null>("apr_ag_fintax_close");
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [emailTargets, setEmailTargets] = useState<Record<string, { to: string; subject: string }>>({});
   const [lastHeartbeatMemo, setLastHeartbeatMemo] = useState<string | null>(null);

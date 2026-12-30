@@ -299,7 +299,8 @@ describe("Paperclip AI Cryptographic Verification & Governance Guardrails", () =
     expect(cfg.agents.length).toBe(10);
     expect(PAPERCLIP_SEED_AGENTS.length).toBe(10);
     expect(PAPERCLIP_SEED_TASKS.length).toBe(6);
-    expect(PAPERCLIP_SEED_APPROVALS.length).toBe(6);
+    expect(PAPERCLIP_SEED_APPROVALS.length).toBe(7);
+    expect(PAPERCLIP_SEED_APPROVALS[0]?.id).toBe("apr_ag_fintax_close");
 
     // Wave 1 active agents strictly limited to CEO, CMO, Sales/SDR, CTO and <= $300/mo
     const activeWave1 = cfg.agents.filter((a) => a.status === "ACTIVE");
@@ -318,6 +319,7 @@ describe("Paperclip AI Cryptographic Verification & Governance Guardrails", () =
     const expectedTasks = [
       "day-1-2-icp-lead-lists",
       "day-1-3-ten-money-leak-hooks",
+      "day-2-ag-fintax-and-top-10-outreach",
       "day-3-5-three-touch-outreach-sequence",
       "day-3-7-cto-onboarding-friction-audit",
       "day-5-7-six-am-brief-demo-samples",

@@ -263,6 +263,20 @@ export const PAPERCLIP_SEED_TASKS: readonly SeedPaperclipTask[] = [
 
 export const PAPERCLIP_SEED_APPROVALS: readonly SeedPaperclipApproval[] = [
   {
+    id: "apr_ag_fintax_close",
+    category: "EXTERNAL_EMAIL",
+    requestedBySlug: "sales-sdr",
+    title: "WARM DEAL ($21.4K+ ARR): Close AG FinTax (Anil Grandhi · 15 Mixed Restaurant + Hotel Locations)",
+    summary:
+      "Anil Grandhi (anil@agfintax.com, 206-665-9906) applied for a 15-location Mixed Restaurants + Hotels CPA Wholesale Pilot. Closing this single firm delivers ~$1,785-$2,235 MRR (>42% of Kishore's $50K ARR milestone). Approve to unlock 1-click Resend delivery.",
+    draftContent:
+      "TO: anil@agfintax.com\nSUBJECT: Your AG FinTax 15-location pilot (Mixed Restaurants + Hotels fixed + ready)\n\nHi Anil,\n\nSaw your wholesale pilot submission come through on cashcall.io/partners — first, apologies if our form threw an error when you selected 'Mixed Restaurants + Hotels.' We caught that immediately and deployed the fix live.\n\nI'm Syam, founder of CashCall. We operate 35+ hospitality locations ourselves and built CashCall specifically for firms like AG FinTax serving both independent restaurants and 20-150 key hotels/motels:\n- Zero manual invoice entry: Clients snap Sysco, US Foods, Restaurant Depot, HD Supply, or utility bills on their phone; we verify line-item math and sync clean GL bills to QuickBooks Online / Xero (±$0.02).\n- Dual-vertical 6:00 AM WhatsApp Brief: Restaurant clients get Prime Cost, Food/Labor % & DoorDash/Uber Eats leaks; hotel/motel clients get Occupancy, ADR, RevPAR, CPOR, Net RevPAR & uncharged Expedia/Booking virtual cards.\n- Lender-ready P&L & strict read-only CPA access: Routine OpEx cleanly separated from CapEx/PIP, dedicated isolated PostgreSQL schema per client (55/55 RLS tables), and CPA_READONLY access.\n- Wholesale Pilot Terms: Start with 1-5 pilot locations free for 30 days ($0 setup fee), then $119/loc/mo (Restaurants) and $149/prop/mo (Hotels) wholesale.\n\nAre you open to a quick 15-minute screen-share tomorrow to activate 1 restaurant + 1 hotel pilot client together?\n\nBest,\nSyam\nFounder, CashCall.io · founder@cashcall.io",
+    estimatedCostCents: 0,
+    metricMoved: "Paying Locations (+15) & $21,420+ External ARR",
+    complianceCheck:
+      "PASS: Warm inbound opt-in applicant from /partners, accurate live wholesale pricing ($119/$149), honest product capabilities."
+  },
+  {
     id: "apr_pricing_trial_align",
     category: "PRICING_CHANGE",
     requestedBySlug: "ceo",
